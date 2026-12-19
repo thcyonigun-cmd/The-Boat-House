@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V3.8</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V3.9</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:#081725;color:#eef3f6;font:16px Arial,sans-serif;min-height:100vh} h1,h2{font-family:Georgia,serif;color:#d9b77c} p{color:#b7c6d2;line-height:1.6} button{font:inherit;cursor:pointer;border:1px solid #806c4c;border-radius:8px;padding:12px;background:#17384b;color:white} button:hover,button[aria-current=true]{background:#34536a} button:disabled{opacity:.5;cursor:wait} .connexion{width:min(420px,92%);margin:8vh auto;padding:36px;text-align:center;background:#102638;border:1px solid #c5a36b;border-radius:18px} .connexion button{width:100%;background:#5865f2} img{max-width:100%} .layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh} aside{background:#102638;padding:24px;border-right:1px solid #806c4c} nav{display:grid;gap:8px} nav button{text-align:left} main{padding:32px;min-width:0} header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px} .card{background:#102638;border:1px solid #40576a;border-radius:12px;padding:20px} .card strong{color:#d9b77c} .muted{color:#b7c6d2} @media(max-width:700px){.layout{grid-template-columns:1fr} aside{border-right:0} main{padding:18px} nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -28,14 +28,13 @@ function afficher(page,role){
  if(page==="Accueil"){
  zone.append(element("p",role==="staff"?"Suivi du restaurant • Consultation uniquement":role==="direction"?"Pilotez votre restaurant depuis un espace unique.":"Retrouvez vos ventes et votre rémunération.","intro"));
  const grille=document.createElement("div");grille.className="cards";
- const indicateurs=role==="employe"?["Mes ventes","Mon chiffre d’affaires","Mon salaire"]:["Chiffre d’affaires","Trésorerie","Bénéfice","Nombre de ventes"];
- for(const nom of indicateurs){const c=document.createElement("div");c.className="card metric";c.append(element("span",nom),element("strong","—"),element("small","Données non connectées"));grille.append(c);}zone.append(grille);
+ zone.append(grille);dashboardFinance(grille,role);
  zone.append(element("h2","Accès rapides"));
  const q=document.createElement("div");q.className="quick";
  const choix=role==="employe"?["Mes ventes","Mes salaires"]:role==="staff"?["Ventes et factures","Comptabilité et trésorerie"]:["Ventes et factures","Produits","Employés","Comptabilité et trésorerie"];
  for(const nom of choix){const b=element("button",nom+"  →");b.onclick=()=>afficher(nom,role);q.append(b);}zone.append(q);
- const info=document.createElement("div");info.className="card";info.append(element("strong","Activité récente"),element("p","Le suivi des opérations sera disponible après connexion des modules."));zone.append(info);
- }else if(page==="Ventes et factures"||page==="Mes ventes"){ afficherVentes(zone,role); }else if(page==="Salaires et commissions"||page==="Mes salaires"){ afficherSalaires(zone,role); }else if(page==="Mes services"||page==="Services"){ afficherServices(zone,role); }else if(page==="Employés"){ afficherEmployes(zone,role); }else if(page==="Produits"){ afficherProduits(zone,role); }else if(page==="Menus et formules"){ afficherFormules(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
+ const info=document.createElement("div");info.className="card";info.append(element("strong","Activité récente"),element("p","Consultez les historiques des ventes et des opérations dans les modules correspondants."));zone.append(info);
+ }else if(page==="Comptabilité et trésorerie"){ afficherComptabilite(zone,role); }else if(page==="Ventes et factures"||page==="Mes ventes"){ afficherVentes(zone,role); }else if(page==="Salaires et commissions"||page==="Mes salaires"){ afficherSalaires(zone,role); }else if(page==="Mes services"||page==="Services"){ afficherServices(zone,role); }else if(page==="Employés"){ afficherEmployes(zone,role); }else if(page==="Produits"){ afficherProduits(zone,role); }else if(page==="Menus et formules"){ afficherFormules(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
 }
 
 async function afficherProduits(zone,role){
@@ -280,8 +279,8 @@ async function afficherVentes(zone,role){
  };
  };
  if(v.statut==='impayee')action('Valider le paiement','payee');
- if(v.statut==='impayee'||v.statut==='payee')action('Annuler la facture','annulee');
- if(v.statut==='annulee')actions.textContent='—';
+ if(v.statut==='impayee')action('Annuler la facture','annulee');
+ if(v.statut!=='impayee')actions.textContent='—';
  }
  const detail=body.insertRow();detail.hidden=true;const cell=detail.insertCell();cell.colSpan=head.cells.length;
  b.onclick=async()=>{if(!detail.hidden){detail.hidden=true;return;}detail.hidden=false;cell.textContent='Chargement…';
@@ -495,6 +494,88 @@ async function afficherServices(zone,role){
  }catch(e){status.textContent='Erreur : '+e.message;}finally{refresh.disabled=false;}
  }
  refresh.onclick=charger;await charger();
+}
+
+
+const financeMoney=v=>v==null?'—':Number(v).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' $';
+const financeEl=(tag,t,parent)=>{const e=document.createElement(tag);if(t!=null)e.textContent=t;if(parent)parent.append(e);return e;};
+async function financeRead(q){const r=await q;if(r.error)throw r.error;return r.data;}
+async function financeAll(table,columns,filter=q=>q){
+ const rows=[];for(let i=0;;i+=500){const batch=await financeRead(filter(client.from(table).select(columns)).order('id').range(i,i+499));rows.push(...batch);if(batch.length<500)return rows;}
+}
+async function financeSummary(){return financeRead(client.from('resume_comptable').select('*').single());}
+async function dashboardFinance(grille,role){
+ const labels=role==='employe'?['Mes ventes non annulées','Mes ventes encaissées','Mes salaires versés']:['Ventes encaissées','Trésorerie','Résultat de trésorerie','Nombre de ventes non annulées'];
+ const values=labels.map(label=>{const c=financeEl('div',null,grille);c.className='card metric';financeEl('span',label,c);const v=financeEl('strong','—',c);financeEl('small','Toutes périodes',c);return v;});
+ try{
+ let result;
+ if(role==='employe'){
+ const {data,error}=await client.auth.getUser();if(error)throw error;const id=data.user.id;
+ const [v,s]=await Promise.all([financeAll('ventes','id,statut,total',q=>q.eq('employe_id',id)),financeAll('salaires','id,montant_total',q=>q.eq('employe_id',id).eq('paye',true))]);
+ result=[v.filter(x=>x.statut!=='annulee').length,financeMoney(v.filter(x=>x.statut==='payee').reduce((a,x)=>a+Number(x.total),0)),financeMoney(s.reduce((a,x)=>a+Number(x.montant_total),0))];
+ }else{
+ const [r,c]=await Promise.all([financeSummary(),client.from('ventes').select('id',{count:'exact',head:true}).neq('statut','annulee')]);if(c.error)throw c.error;
+ result=[financeMoney(r.chiffre_affaires),financeMoney(r.tresorerie),financeMoney(r.resultat_tresorerie),c.count];
+ }
+ values.forEach((v,i)=>v.textContent=result[i]);
+ }catch(e){financeEl('p','Indicateurs indisponibles : '+e.message,grille);}
+}
+async function afficherComptabilite(zone,role){
+ const el=financeEl, editable=role==='direction';
+ const panel=el('div',null,zone);panel.className='card';
+ const refresh=el('button','Actualiser la comptabilité',panel);
+ const status=el('p','',panel);status.setAttribute('role','status');
+ const summary=el('div',null,panel);summary.className='cards';
+ const categories={solde_initial:'Solde initial',matieres_premieres:'Matières premières',materiel:'Matériel',partenariat:'Partenariat',evenement:'Événement',entretien:'Entretien',autre:'Autre'};
+ let busy=false;
+ const controls=[];
+ async function action(fn,msg){
+ if(busy)return;busy=true;controls.forEach(x=>x.disabled=true);refresh.disabled=true;
+ try{await fn();await load();status.textContent=msg;}catch(e){status.textContent='Erreur : '+e.message+' — Actualisez avant de réessayer.';}finally{busy=false;controls.forEach(x=>x.disabled=false);refresh.disabled=false;}
+ }
+ if(editable){
+ el('h3','Nouvelle opération',panel);
+ const form=el('form',null,panel);
+ function field(label,tag){return el(tag,null,el('label',label,form));}
+ const type=field('Type','select');type.add(new Option('Recette','recette'));type.add(new Option('Dépense','depense'));
+ const cat=field('Catégorie','select');for(const [k,v] of Object.entries(categories))cat.add(new Option(v,k));cat.value='autre';
+ const desc=field('Description','input');desc.required=true;desc.maxLength=250;
+ const amount=field('Montant ($)','input');amount.type='number';amount.min='0.01';amount.step='0.01';amount.required=true;
+ const save=el('button','Enregistrer',form);save.type='submit';controls.push(save);
+ form.onsubmit=e=>{e.preventDefault();const n=Number(amount.value);if(!desc.value.trim()||!Number.isFinite(n)||n<=0)return;
+ if(!confirm('Confirmer cette opération de '+financeMoney(n)+' ?'))return;
+ action(async()=>{await financeRead(client.rpc('ajouter_operation_comptable',{p_type_operation:type.value,p_categorie:cat.value,p_description:desc.value.trim(),p_montant:n}));form.reset();cat.value='autre';},'Opération enregistrée.');};
+ }
+ const ops=el('div',null,panel);
+ const debts=el('div',null,panel);
+ function table(parent,headers){const t=el('table',null,parent);const h=t.createTHead().insertRow();headers.forEach(x=>el('th',x,h));return t.createTBody();}
+ async function load(){
+ const r=await financeSummary();summary.replaceChildren();
+ for(const [k,label] of Object.entries({tresorerie:'Trésorerie disponible',solde_initial:'Solde initial',chiffre_affaires:'Ventes encaissées',factures_impayees:'Factures impayées',autres_recettes:'Autres recettes',autres_depenses:'Autres dépenses',salaires_verses:'Salaires versés',recettes_totales:'Recettes totales',depenses_totales:'Dépenses totales',resultat_tresorerie:'Résultat de trésorerie'})){
+ const c=el('div',null,summary);c.className='card metric';el('span',label,c);el('strong',financeMoney(r[k]),c);
+ }
+ const rows=await financeAll('operations_comptables','id,date_operation,type_operation,categorie,description,montant,annulee');
+ ops.replaceChildren();el('h3','Historique des opérations',ops);
+ const body=table(ops,['Date','Type','Catégorie','Description','Montant','Statut',...(editable?['Action']:[])]);
+ for(const o of rows.sort((a,b)=>b.date_operation.localeCompare(a.date_operation))){
+ const tr=body.insertRow();for(const x of [new Date(o.date_operation).toLocaleString('fr-FR'),o.type_operation,categories[o.categorie]||o.categorie,o.description,financeMoney(o.montant),o.annulee?'Annulée':'Active'])tr.insertCell().textContent=x;
+ if(editable){const c=tr.insertCell();if(!o.annulee){const b=el('button','Annuler',c);b.onclick=()=>{if(confirm('Annuler cette opération ?'))action(()=>financeRead(client.rpc('annuler_operation_comptable',{p_operation_id:o.id})),'Opération annulée.');};}}
+ }
+ if(!rows.length)el('p','Aucune opération.',ops);
+ if(!editable)return;
+ const [v,d]=await Promise.all([financeAll('ventes','id,date_vente,total',q=>q.eq('statut','impayee')),financeRead(client.from('clients_debiteurs').select('vente_id,nom_client').order('vente_id').limit(1000))]);
+ const names=new Map(d.map(x=>[x.vente_id,x.nom_client]));
+ debts.replaceChildren();el('h3','Factures impayées et clients débiteurs',debts);
+ el('p','Associez un client à une facture impayée. Le paiement ou l’annulation retire automatiquement la dette active. Liste des noms limitée à 1 000 entrées.',debts);
+ const db=table(debts,['Date','Facture','Client','Montant','Actions']);
+ for(const x of v){const tr=db.insertRow();for(const a of [new Date(x.date_vente).toLocaleString('fr-FR'),x.id,names.get(x.id)||'Non associé',financeMoney(x.total)])tr.insertCell().textContent=a;
+ const c=tr.insertCell();
+ if(!names.has(x.id)){const b=el('button','Associer un client',c);b.onclick=()=>{const n=prompt('Nom du client (100 caractères maximum)');if(n&&n.trim()&&n.trim().length<=100)action(()=>financeRead(client.rpc('associer_client_debiteur',{p_vente_id:x.id,p_nom_client:n.trim()})),'Client associé.');};}
+ for(const [label,target] of [['Valider le paiement','payee'],['Annuler la facture','annulee']]){const b=el('button',label,c);b.onclick=()=>{if(confirm(label+' — '+financeMoney(x.total)+' ?'))action(()=>financeRead(client.rpc('modifier_statut_facture',{p_vente_id:x.id,p_statut:target})),'Facture mise à jour.');};}
+ }
+ if(!v.length)el('p','Aucune facture impayée.',debts);
+ }
+ refresh.onclick=()=>action(async()=>{},'Comptabilité actualisée.');await refresh.onclick();
 }
 
 async function initialiser(){
