@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V3.9</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V4.0</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:#081725;color:#eef3f6;font:16px Arial,sans-serif;min-height:100vh} h1,h2{font-family:Georgia,serif;color:#d9b77c} p{color:#b7c6d2;line-height:1.6} button{font:inherit;cursor:pointer;border:1px solid #806c4c;border-radius:8px;padding:12px;background:#17384b;color:white} button:hover,button[aria-current=true]{background:#34536a} button:disabled{opacity:.5;cursor:wait} .connexion{width:min(420px,92%);margin:8vh auto;padding:36px;text-align:center;background:#102638;border:1px solid #c5a36b;border-radius:18px} .connexion button{width:100%;background:#5865f2} img{max-width:100%} .layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh} aside{background:#102638;padding:24px;border-right:1px solid #806c4c} nav{display:grid;gap:8px} nav button{text-align:left} main{padding:32px;min-width:0} header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px} .card{background:#102638;border:1px solid #40576a;border-radius:12px;padding:20px} .card strong{color:#d9b77c} .muted{color:#b7c6d2} @media(max-width:700px){.layout{grid-template-columns:1fr} aside{border-right:0} main{padding:18px} nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -34,7 +34,7 @@ function afficher(page,role){
  const choix=role==="employe"?["Mes ventes","Mes salaires"]:role==="staff"?["Ventes et factures","Comptabilité et trésorerie"]:["Ventes et factures","Produits","Employés","Comptabilité et trésorerie"];
  for(const nom of choix){const b=element("button",nom+"  →");b.onclick=()=>afficher(nom,role);q.append(b);}zone.append(q);
  const info=document.createElement("div");info.className="card";info.append(element("strong","Activité récente"),element("p","Consultez les historiques des ventes et des opérations dans les modules correspondants."));zone.append(info);
- }else if(page==="Comptabilité et trésorerie"){ afficherComptabilite(zone,role); }else if(page==="Ventes et factures"||page==="Mes ventes"){ afficherVentes(zone,role); }else if(page==="Salaires et commissions"||page==="Mes salaires"){ afficherSalaires(zone,role); }else if(page==="Mes services"||page==="Services"){ afficherServices(zone,role); }else if(page==="Employés"){ afficherEmployes(zone,role); }else if(page==="Produits"){ afficherProduits(zone,role); }else if(page==="Menus et formules"){ afficherFormules(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
+ }else if(page==="Comptabilité et trésorerie"){ afficherComptabilite(zone,role); }else if(page==="Ventes et factures"||page==="Mes ventes"){ afficherVentes(zone,role); }else if(page==="Salaires et commissions"||page==="Mes salaires"){ afficherSalaires(zone,role); }else if(page==="Mes services"||page==="Services"){ afficherServices(zone,role); }else if(page==="Employés"){ afficherEmployes(zone,role); }else if(page==="Matières premières"){ afficherMatieres(zone,role); }else if(page==="Recettes"){ afficherRecettes(zone,role); }else if(page==="Produits"){ afficherProduits(zone,role); }else if(page==="Menus et formules"){ afficherFormules(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
 }
 
 async function afficherProduits(zone,role){
@@ -576,6 +576,98 @@ async function afficherComptabilite(zone,role){
  if(!v.length)el('p','Aucune facture impayée.',debts);
  }
  refresh.onclick=()=>action(async()=>{},'Comptabilité actualisée.');await refresh.onclick();
+}
+
+
+const v4Money=v=>v==null?'Prix d’achat manquant':financeMoney(v);
+function v4Panel(zone,role){
+ const el=financeEl,p=el('div',null,zone);p.className='card';
+ const status=el('p','',p);status.setAttribute('role','status');
+ const controls=el('div',null,p),list=el('div',null,p);
+ let busy=false;
+ async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){status.textContent='Erreur : '+e.message;}finally{busy=false;}}
+ function button(parent,label,fn){const b=el('button',label,parent);b.type='button';b.onclick=()=>run(fn);return b;}
+ function field(parent,label,type){const i=el(type==='select'?'select':'input',null,el('label',label,parent));if(type!=='select')i.type=type;return i;}
+ function table(headers){list.replaceChildren();const t=el('table',null,list),h=t.createTHead().insertRow();headers.forEach(x=>el('th',x,h));return t.createTBody();}
+ return {el,p,status,controls,list,run,button,field,table,editable:role==='direction'};
+}
+async function afficherMatieres(zone,role){
+ if(!['direction','staff'].includes(role))return;
+ const {el,status,controls,list,run,button,field,table,editable}=v4Panel(zone,role);
+ let selected=null,nom,prix,save,form;
+ function clear(){selected=null;form.reset();save.textContent='Ajouter la matière première';}
+ if(editable){
+ form=el('form',null,controls);nom=field(form,'Nom','text');nom.required=true;
+ prix=field(form,'Prix par item ($) — facultatif','number');prix.min=0;prix.step='.01';
+ save=el('button','Ajouter la matière première',form);save.type='submit';
+ button(form,'Annuler / Nouveau',async()=>clear());
+ form.onsubmit=e=>{e.preventDefault();run(async()=>{
+ const payload={nom:nom.value.trim(),unite:'unite',cout_unitaire:prix.value===''?null:Number(prix.value)};
+ if(!payload.nom||payload.cout_unitaire!==null&&(!Number.isFinite(payload.cout_unitaire)||payload.cout_unitaire<0))throw Error('Vérifiez le nom et le prix.');
+ await financeRead((selected?client.from('matieres_premieres').update(payload).eq('id',selected):client.from('matieres_premieres').insert(payload)).select('id').single());
+ clear();await load();status.textContent='Matière première enregistrée.';
+ });};
+ }
+ button(controls,'Actualiser',load);
+ async function load(){
+ const rows=await financeAll('matieres_premieres','id,nom,unite,cout_unitaire,actif');
+ rows.sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
+ const body=table(['Matière première','Unité','Prix par item','Statut',...(editable?['Actions']:[])]);
+ for(const m of rows){
+ const tr=body.insertRow();for(const v of [m.nom,'Item',v4Money(m.cout_unitaire),m.actif?'Active':'Inactive'])tr.insertCell().textContent=v;
+ if(editable){const c=tr.insertCell();
+ button(c,'Modifier',async()=>{selected=m.id;nom.value=m.nom;prix.value=m.cout_unitaire??'';save.textContent='Enregistrer les modifications';nom.focus();});
+ button(c,m.actif?'Désactiver':'Réactiver',async()=>{await financeRead(client.from('matieres_premieres').update({actif:!m.actif}).eq('id',m.id).select('id').single());await load();});
+ button(c,'Supprimer',async()=>{if(!confirm('Supprimer définitivement « '+m.nom+' » ?'))return;try{await financeRead(client.from('matieres_premieres').delete().eq('id',m.id).select('id').single());if(selected===m.id)clear();await load();}catch(e){if(e.code==='23503')throw Error('Ingrédient utilisé dans une recette. Désactivez-le plutôt.');throw e;}});
+ }}
+ status.textContent=rows.length+' matière(s) première(s).';
+ }
+ await run(load);
+}
+async function afficherRecettes(zone,role){
+ if(!['direction','staff'].includes(role))return;
+ const {el,status,controls,list,run,button,field,table,editable}=v4Panel(zone,role);
+ const picker=field(controls,'Produit','select'), summary=el('p','',controls);
+ let ingredients=[],selected=null,ingredient,qty,save,form;
+ function reset(){selected=null;if(form){form.reset();qty.value=1;save.textContent='Ajouter à la recette';}}
+ if(editable){
+ form=el('form',null,controls);ingredient=field(form,'Ingrédient','select');ingredient.required=true;
+ qty=field(form,'Quantité (items)','number');qty.min=1;qty.step=1;qty.value=1;qty.required=true;
+ save=el('button','Ajouter à la recette',form);save.type='submit';
+ button(form,'Annuler',async()=>{reset();await load();});
+ form.onsubmit=e=>{e.preventDefault();run(async()=>{
+ const id=picker.value,n=Number(qty.value),m=ingredient.value;
+ if(!id||!m||!Number.isSafeInteger(n)||n<1)throw Error('Choisissez un ingrédient et une quantité entière positive.');
+ if(m!==selected&&!ingredients.some(x=>x.id===m&&x.actif))throw Error('Choisissez un ingrédient actif.');
+ const q=selected?client.from('recettes').update({matiere_id:m,quantite:n}).eq('produit_id',id).eq('matiere_id',selected):client.from('recettes').insert({produit_id:id,matiere_id:m,quantite:n});
+ await financeRead(q.select('matiere_id').single());reset();await load();status.textContent='Recette enregistrée.';
+ });};
+ }
+ async function catalog(){
+ const old=picker.value;
+ const [products,mat]=await Promise.all([financeAll('produits','id,nom,actif'),financeAll('matieres_premieres','id,nom,cout_unitaire,actif')]);
+ ingredients=mat.sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));
+ picker.replaceChildren(new Option('Choisir un produit…',''));
+ for(const p of products.sort((a,b)=>a.nom.localeCompare(b.nom,'fr')))picker.add(new Option(p.nom+(p.actif?'':' (inactif)'),p.id));
+ if(products.some(p=>p.id===old))picker.value=old;
+ reset();await load();
+ }
+ function options(){if(!editable)return;ingredient.replaceChildren(new Option('Choisir un ingrédient…',''));for(const m of ingredients.filter(m=>m.actif||m.id===selected))ingredient.add(new Option(m.nom+(m.actif?'':' (inactif)'),m.id));if(selected)ingredient.value=selected;}
+ async function load(){
+ const id=picker.value;options();if(form)form.hidden=!id;
+ if(!id){list.replaceChildren();summary.textContent='';status.textContent='Sélectionnez un produit.';return;}
+ const [rows,cost]=await Promise.all([financeRead(client.from('recettes').select('matiere_id,quantite').eq('produit_id',id).order('matiere_id')),financeRead(client.from('couts_production').select('prix_vente,nombre_ingredients,cout_production,marge_unitaire').eq('produit_id',id).single())]);
+ if(picker.value!==id)return;
+ summary.textContent='Prix de vente : '+financeMoney(cost.prix_vente)+' • Coût de production : '+(rows.length?v4Money(cost.cout_production):'Recette non renseignée')+' • Marge unitaire : '+(cost.marge_unitaire==null?'Non calculée':financeMoney(cost.marge_unitaire));
+ const body=table(['Ingrédient','Quantité (items)','Prix par item','Coût total',...(editable?['Actions']:[])]);
+ for(const r of rows){const m=ingredients.find(x=>x.id===r.matiere_id);const tr=body.insertRow();
+ for(const v of [m?m.nom+(m.actif?'':' (inactif)'):'Ingrédient indisponible',String(Number(r.quantite)),v4Money(m?.cout_unitaire),v4Money(m?.cout_unitaire==null?null:Number(r.quantite)*Number(m.cout_unitaire))])tr.insertCell().textContent=v;
+ if(editable){const c=tr.insertCell();button(c,'Modifier / Remplacer',async()=>{selected=r.matiere_id;options();qty.value=Number(r.quantite);save.textContent='Enregistrer les modifications';});
+ button(c,'Retirer',async()=>{if(!confirm('Retirer cet ingrédient de la recette ?'))return;await financeRead(client.from('recettes').delete().eq('produit_id',id).eq('matiere_id',r.matiere_id).select('matiere_id').single());reset();await load();});}
+ }
+ status.textContent=rows.length+' ingrédient(s).';
+ }
+ picker.onchange=()=>{reset();run(load);};button(controls,'Actualiser',catalog);await run(catalog);
 }
 
 async function initialiser(){
