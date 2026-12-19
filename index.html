@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V4.1</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V4.2</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:#081725;color:#eef3f6;font:16px Arial,sans-serif;min-height:100vh} h1,h2{font-family:Georgia,serif;color:#d9b77c} p{color:#b7c6d2;line-height:1.6} button{font:inherit;cursor:pointer;border:1px solid #806c4c;border-radius:8px;padding:12px;background:#17384b;color:white} button:hover,button[aria-current=true]{background:#34536a} button:disabled{opacity:.5;cursor:wait} .connexion{width:min(420px,92%);margin:8vh auto;padding:36px;text-align:center;background:#102638;border:1px solid #c5a36b;border-radius:18px} .connexion button{width:100%;background:#5865f2} img{max-width:100%} .layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh} aside{background:#102638;padding:24px;border-right:1px solid #806c4c} nav{display:grid;gap:8px} nav button{text-align:left} main{padding:32px;min-width:0} header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px} .card{background:#102638;border:1px solid #40576a;border-radius:12px;padding:20px} .card strong{color:#d9b77c} .muted{color:#b7c6d2} @media(max-width:700px){.layout{grid-template-columns:1fr} aside{border-right:0} main{padding:18px} nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -13,6 +13,8 @@ body{background:#0a1723} .layout{grid-template-columns:252px minmax(0,1fr)} asid
 const SUPABASE_URL="https://tzrexqqsicaxbsfpyrew.supabase.co";
 const SUPABASE_KEY="sb_publishable_E2S4ZagWMF8wi3IsoJkPnw_UpgaJCCy";
 let client;
+let estPatron=false;
+const libelleRole=p=>p.role==='direction'?(p.est_patron===true?'Patron':'Copatron'):({staff:'Staff',employe:'Employé'}[p.role]||p.role);
 const $=id=>document.getElementById(id);
 const menus={
  direction:["Accueil","Ventes et factures","Produits","Menus et formules","Matières premières","Recettes","Employés","Salaires et commissions","Services","Comptabilité et trésorerie","Historique des actions"],
@@ -296,7 +298,7 @@ async function afficherEmployes(zone,role){
  if(!['direction','staff'].includes(role))return;
  const el=(tag,txt,parent)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(parent)parent.append(n);return n;};
  const panel=el('div',undefined,zone);panel.className='card';
- el('p',role==='direction'?'Gérez les demandes de recrutement et les accès. Les comptes direction sont protégés.':'Consultation uniquement.',panel);
+ el('p',role==='direction'?'Gérez les demandes de recrutement et les accès. Seul le Patron peut nommer ou rétrograder un Copatron.':'Consultation uniquement.',panel);
  const status=el('p','',panel);status.setAttribute('role','status');
  const refresh=el('button','Actualiser',panel);
  const filter=el('select',undefined,panel);filter.setAttribute('aria-label','Filtrer les statuts');
@@ -312,12 +314,18 @@ async function afficherEmployes(zone,role){
   const visible=profiles.filter(p=>!filter.value||p.statut_compte===filter.value);
   for(const p of visible){
    const tr=body.insertRow();
-   for(const x of [p.nom,roles[p.role]||p.role,labels[p.statut_compte]||p.statut_compte,new Date(p.date_creation).toLocaleDateString('fr-FR')])tr.insertCell().textContent=x;
+   for(const x of [p.nom,libelleRole(p),labels[p.statut_compte]||p.statut_compte,new Date(p.date_creation).toLocaleDateString('fr-FR')])tr.insertCell().textContent=x;
    if(role!=='direction')continue;
    const cell=tr.insertCell();
-   if(p.role==='direction'){cell.textContent='Compte protégé';continue;}
+   if(p.est_patron===true){cell.textContent='Patron — compte protégé';continue;}
+    if(p.role==='direction'){
+     if(!estPatron){cell.textContent='Copatron — accès réservé au Patron';continue;}
+     for(const [label,target,active] of [['Rétrograder en Staff','staff',true],['Rétrograder en Employé','employe',true],['Retirer les accès','employe',false]]){
+      const b=el('button',label,cell);b.disabled=busy;b.onclick=()=>changerAcces(p,target,active,label);
+     }continue;
+    }
    const edit=el('button','Modifier',cell);edit.disabled=busy;edit.onclick=()=>editProfile(p);
-    if(p.statut_compte==='actif'&&p.actif){const promote=el('button','Promouvoir en Direction',cell);promote.disabled=busy;promote.onclick=()=>promouvoir(p);}
+    if(estPatron&&p.statut_compte==='actif'&&p.actif){const promote=el('button','Nommer Copatron',cell);promote.disabled=busy;promote.onclick=()=>changerAcces(p,'direction',true,'Nommer Copatron');}
    const action=(label,target)=>{const b=el('button',label,cell);b.disabled=busy;b.onclick=()=>{if(confirm(label+' : '+p.nom+' ?'))save(p,p.nom,p.role,target);};};
    if(p.statut_compte==='en_attente'){action('Accepter','actif');action('Refuser','desactive');}
    else if(p.statut_compte==='actif')action('Désactiver','desactive');
@@ -337,15 +345,17 @@ async function afficherEmployes(zone,role){
   d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
  }
  async function load(){
-  const {data,error}=await client.from('profils').select('id,nom,role,actif,statut_compte,date_creation').order('date_creation');
+  const {data,error}=await client.from('profils').select('id,nom,role,actif,statut_compte,date_creation,est_patron').order('date_creation');
   if(error)throw error;profiles=data;status.textContent=profiles.length+' profil(s) — '+profiles.filter(p=>p.statut_compte==='en_attente').length+' en attente';draw();
  }
- async function promouvoir(p){
-  if(busy||role!=='direction'||p.role==='direction'||!p.actif||p.statut_compte!=='actif')return;
-  if(!confirm('Attribuer les droits complets de Direction à '+p.nom+' ? Ce compte sera protégé et ne pourra plus être modifié depuis cette rubrique.'))return;
-  busy=true;refresh.disabled=true;draw();
-  try{const {error}=await client.rpc('gerer_acces',{p_utilisateur:p.id,p_role:'direction',p_actif:true});if(error)throw error;await load();status.textContent='Compte promu en Direction.';}
-  catch(e){status.textContent='Erreur : '+e.message+' — Actualisez avant de réessayer.';}finally{busy=false;refresh.disabled=false;draw();}
+ async function changerAcces(p,target,active,label){
+   if(busy||role!=='direction'||!estPatron||p.est_patron===true)return;
+   if(target==='direction'&&(p.role==='direction'||!p.actif||p.statut_compte!=='actif'))return;
+   if(target!=='direction'&&p.role!=='direction')return;
+   if(!confirm(label+' : '+p.nom+' ? Confirmer la modification des accès.'))return;
+   busy=true;refresh.disabled=true;draw();
+   try{const {error}=await client.rpc('gerer_acces',{p_utilisateur:p.id,p_role:target,p_actif:active});if(error)throw error;await load();status.textContent='Accès mis à jour.';}
+   catch(e){status.textContent='Erreur : '+e.message+' — Actualisez avant de réessayer.';}finally{busy=false;refresh.disabled=false;draw();}
  }
  async function save(p,nom,r,st){
   if(busy)return;busy=true;refresh.disabled=true;draw();
@@ -694,10 +704,11 @@ async function initialiser(){
  const {data,error}=await client.auth.getSession();if(error)throw error;
  if(!data.session){$("message").textContent="Connectez-vous pour accéder à votre espace.";$("login").disabled=false;return;}
  $("login").hidden=true;$("logout").hidden=false;
- const {data:profil,error:erreur}=await client.from("profils").select("nom, role, actif, statut_compte").eq("id",data.session.user.id).maybeSingle();if(erreur)throw erreur;
+ const {data:profil,error:erreur}=await client.from("profils").select("nom, role, actif, statut_compte, est_patron").eq("id",data.session.user.id).maybeSingle();if(erreur)throw erreur;
  if(!profil||!profil.actif||profil.statut_compte!=="actif"){$("message").textContent=profil?.statut_compte==="desactive"?"Votre compte est désactivé. Contactez la direction.":"Votre compte est en attente d’autorisation.";return;}
  if(!Object.hasOwn(menus,profil.role)){$("message").textContent="Rôle non autorisé.";return;}
- $("bienvenue").textContent="Bienvenue "+profil.nom;$("role").textContent="Accès : "+profil.role;
+ estPatron=profil.role==="direction"&&profil.est_patron===true;
+ $("bienvenue").textContent="Bienvenue "+profil.nom;$("role").textContent="Accès : "+libelleRole(profil);
  for(const page of menus[profil.role]){const b=document.createElement("button");b.textContent=page;b.onclick=()=>afficher(page,profil.role);$("nav").append(b);}
  afficher("Accueil",profil.role);$("connexion").hidden=true;$("dashboard").hidden=false;if(profil.role==="employe")activerService(data.session.user.id);
  }catch(e){$("message").textContent="Erreur : "+e.message;}
