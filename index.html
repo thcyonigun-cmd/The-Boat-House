@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V4.0</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V4.1</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:#081725;color:#eef3f6;font:16px Arial,sans-serif;min-height:100vh} h1,h2{font-family:Georgia,serif;color:#d9b77c} p{color:#b7c6d2;line-height:1.6} button{font:inherit;cursor:pointer;border:1px solid #806c4c;border-radius:8px;padding:12px;background:#17384b;color:white} button:hover,button[aria-current=true]{background:#34536a} button:disabled{opacity:.5;cursor:wait} .connexion{width:min(420px,92%);margin:8vh auto;padding:36px;text-align:center;background:#102638;border:1px solid #c5a36b;border-radius:18px} .connexion button{width:100%;background:#5865f2} img{max-width:100%} .layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh} aside{background:#102638;padding:24px;border-right:1px solid #806c4c} nav{display:grid;gap:8px} nav button{text-align:left} main{padding:32px;min-width:0} header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px} .card{background:#102638;border:1px solid #40576a;border-radius:12px;padding:20px} .card strong{color:#d9b77c} .muted{color:#b7c6d2} @media(max-width:700px){.layout{grid-template-columns:1fr} aside{border-right:0} main{padding:18px} nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -317,6 +317,7 @@ async function afficherEmployes(zone,role){
    const cell=tr.insertCell();
    if(p.role==='direction'){cell.textContent='Compte protégé';continue;}
    const edit=el('button','Modifier',cell);edit.disabled=busy;edit.onclick=()=>editProfile(p);
+    if(p.statut_compte==='actif'&&p.actif){const promote=el('button','Promouvoir en Direction',cell);promote.disabled=busy;promote.onclick=()=>promouvoir(p);}
    const action=(label,target)=>{const b=el('button',label,cell);b.disabled=busy;b.onclick=()=>{if(confirm(label+' : '+p.nom+' ?'))save(p,p.nom,p.role,target);};};
    if(p.statut_compte==='en_attente'){action('Accepter','actif');action('Refuser','desactive');}
    else if(p.statut_compte==='actif')action('Désactiver','desactive');
@@ -338,6 +339,13 @@ async function afficherEmployes(zone,role){
  async function load(){
   const {data,error}=await client.from('profils').select('id,nom,role,actif,statut_compte,date_creation').order('date_creation');
   if(error)throw error;profiles=data;status.textContent=profiles.length+' profil(s) — '+profiles.filter(p=>p.statut_compte==='en_attente').length+' en attente';draw();
+ }
+ async function promouvoir(p){
+  if(busy||role!=='direction'||p.role==='direction'||!p.actif||p.statut_compte!=='actif')return;
+  if(!confirm('Attribuer les droits complets de Direction à '+p.nom+' ? Ce compte sera protégé et ne pourra plus être modifié depuis cette rubrique.'))return;
+  busy=true;refresh.disabled=true;draw();
+  try{const {error}=await client.rpc('gerer_acces',{p_utilisateur:p.id,p_role:'direction',p_actif:true});if(error)throw error;await load();status.textContent='Compte promu en Direction.';}
+  catch(e){status.textContent='Erreur : '+e.message+' — Actualisez avant de réessayer.';}finally{busy=false;refresh.disabled=false;draw();}
  }
  async function save(p,nom,r,st){
   if(busy)return;busy=true;refresh.disabled=true;draw();
