@@ -83,7 +83,9 @@ async function afficherProduits(zone,role){
   for(const name of ["Produit","Catégorie","Prix ($)","Disponibilité",...(editable?["Action"]:[])]){const th=document.createElement("th");th.textContent=name;head.append(th);}
   const body=table.createTBody();
   for(const p of data){const tr=body.insertRow();for(const val of [p.nom,categories[p.categorie]||p.categorie,Number(p.prix_vente).toFixed(2)+" $",p.actif?"Disponible":"Indisponible"]){tr.insertCell().textContent=val;}
-   if(editable){const b=document.createElement("button");b.textContent="Modifier";b.onclick=()=>form.editProduct(p);tr.insertCell().append(b);}
+   if(editable){const b=document.createElement("button");b.textContent="Modifier";b.onclick=()=>form.editProduct(p);const cell=tr.insertCell();cell.append(b);
+    const toggle=document.createElement("button");toggle.textContent=p.actif?"Désactiver":"Réactiver";toggle.onclick=async()=>{toggle.disabled=true;try{const {error}=await client.from("produits").update({actif:!p.actif}).eq("id",p.id).select("id").single();if(error)throw error;await charger();status.textContent="Disponibilité modifiée.";}catch(e){status.textContent="Erreur : "+e.message;}finally{toggle.disabled=false;}};cell.append(toggle);
+    const del=document.createElement("button");del.textContent="Supprimer";del.onclick=async()=>{if(!window.confirm("Supprimer définitivement « "+p.nom+" » ? Cette action est irréversible."))return;del.disabled=true;try{const {error}=await client.from("produits").delete().eq("id",p.id).select("id").single();if(error)throw error;if(selected===p.id)form.querySelector('button[type="button"]').click();await charger();status.textContent="Produit supprimé.";}catch(e){status.textContent=e.code==="23503"?"Suppression impossible : produit lié à une recette ou à une vente. Désactivez-le plutôt.":"Erreur : "+e.message;}finally{del.disabled=false;}};cell.append(del);}
   }
   list.append(table);
  }
