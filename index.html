@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V3.4</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:#081725;color:#eef3f6;font:16px Arial,sans-serif;min-height:100vh} h1,h2{font-family:Georgia,serif;color:#d9b77c} p{color:#b7c6d2;line-height:1.6} button{font:inherit;cursor:pointer;border:1px solid #806c4c;border-radius:8px;padding:12px;background:#17384b;color:white} button:hover,button[aria-current=true]{background:#34536a} button:disabled{opacity:.5;cursor:wait} .connexion{width:min(420px,92%);margin:8vh auto;padding:36px;text-align:center;background:#102638;border:1px solid #c5a36b;border-radius:18px} .connexion button{width:100%;background:#5865f2} img{max-width:100%} .layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh} aside{background:#102638;padding:24px;border-right:1px solid #806c4c} nav{display:grid;gap:8px} nav button{text-align:left} main{padding:32px;min-width:0} header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px} .card{background:#102638;border:1px solid #40576a;border-radius:12px;padding:20px} .card strong{color:#d9b77c} .muted{color:#b7c6d2} @media(max-width:700px){.layout{grid-template-columns:1fr} aside{border-right:0} main{padding:18px} nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -35,7 +35,7 @@ function afficher(page,role){
  const choix=role==="employe"?["Mes ventes","Mes salaires"]:role==="staff"?["Ventes et factures","Comptabilité et trésorerie"]:["Ventes et factures","Produits","Employés","Comptabilité et trésorerie"];
  for(const nom of choix){const b=element("button",nom+"  →");b.onclick=()=>afficher(nom,role);q.append(b);}zone.append(q);
  const info=document.createElement("div");info.className="card";info.append(element("strong","Activité récente"),element("p","Le suivi des opérations sera disponible après connexion des modules."));zone.append(info);
- }else if(page==="Produits"){ afficherProduits(zone,role); }else if(page==="Menus et formules"){ afficherFormules(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
+ }else if(page==="Ventes et factures"||page==="Mes ventes"){ afficherVentes(zone,role); }else if(page==="Produits"){ afficherProduits(zone,role); }else if(page==="Menus et formules"){ afficherFormules(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
 }
 
 async function afficherProduits(zone,role){
@@ -119,6 +119,128 @@ async function afficherFormules(zone,role){
  }
  }
  try{await charger();}catch(e){status.textContent='Erreur de chargement : '+e.message;}
+}
+
+
+async function afficherVentes(zone,role){
+ const el=(tag,text, parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;};
+ const money=n=>Number(n).toFixed(2)+' $';
+ const canSell=role==='direction'||role==='employe';
+ const status=el('p','',zone);status.setAttribute('role','status');
+ const basket=[];
+ let busy=false;
+ const labels={plat:'Plats principaux',boisson:'Boissons sans alcool',dessert:'Desserts',alcool:'Boissons alcoolisées'};
+ if(canSell){
+ const panel=el('div',undefined,zone);panel.className='card';
+ el('h3','Nouvelle vente',panel);
+ const form=el('form',undefined,panel);
+ const field=(parent,label,tag)=>{const l=el('label',label,parent);return el(tag,undefined,l);};
+ const select=field(form,'Produit ou formule','select');select.required=true;
+ const components=el('div',undefined,form);components.style.display='contents';
+ const qty=field(form,'Quantité','input');qty.type='number';qty.min=1;qty.max=1000;qty.step=1;qty.value=1;qty.required=true;
+ const add=el('button','Ajouter au panier',form);add.type='submit';add.disabled=true;
+ const preview=el('p','',panel);
+ const rows=el('div',undefined,panel);
+ const total=el('h3','Total estimé : 0.00 $',panel);
+ const checkout=el('div',undefined,panel);
+ const payment=field(checkout,'Statut de la facture','select');payment.add(new Option('Payée','payee'));payment.add(new Option('Impayée','impayee'));
+ const save=el('button','Enregistrer la vente',checkout);save.disabled=true;
+ const refresh=el('button','Actualiser la carte',checkout);
+ let products=[],formulas=[],fields={};
+ const sum=()=>basket.reduce((a,b)=>a+Math.round(Number(b.price)*100)*b.payload.quantite,0)/100;
+ function draw(){
+ rows.replaceChildren();
+ if(!basket.length)el('p','Panier vide.',rows);
+ else{
+ const table=el('table',undefined,rows),head=table.createTHead().insertRow();
+ for(const x of ['Article','Composition','Quantité','Prix unitaire','Sous-total','Action'])el('th',x,head);
+ const body=table.createTBody();
+ basket.forEach((item,i)=>{
+ const tr=body.insertRow();tr.insertCell().textContent=item.name;tr.insertCell().textContent=item.detail||'—';
+ const q=el('input',undefined,tr.insertCell());q.type='number';q.min=1;q.max=1000;q.step=1;q.value=item.payload.quantite;q.style.width='85px';q.disabled=busy;
+ q.onchange=()=>{const n=Number(q.value);if(Number.isInteger(n)&&n>=1&&n<=1000)item.payload.quantite=n;draw();};
+ tr.insertCell().textContent=money(item.price);tr.insertCell().textContent=money(item.price*item.payload.quantite);
+ const del=el('button','Retirer',tr.insertCell());del.disabled=busy;del.onclick=()=>{basket.splice(i,1);draw();};
+ });
+ }
+ total.textContent='Total estimé : '+money(sum());save.disabled=busy||!basket.length;refresh.disabled=busy;payment.disabled=busy;add.disabled=busy||!select.value;
+ }
+ function selected(){const [type,id]=select.value.split(':');return {type,item:(type==='f'?formulas:products).find(p=>p.id===id)};}
+ function configure(){
+ components.replaceChildren();fields={};const {type,item}=selected();
+ preview.textContent=item?'Prix unitaire : '+money(item.prix_vente):'';
+ if(type==='f'&&item){
+ for(const cat of ['plat','boisson',...(item.avec_dessert?['dessert']:[])]){
+ const c=field(components,labels[cat],'select');c.required=true;c.add(new Option('Choisir…',''));
+ for(const p of products.filter(p=>p.categorie===cat))c.add(new Option(p.nom,p.id));
+ fields[cat]=c;
+ }}
+ draw();
+ }
+ select.onchange=configure;
+ async function catalog(){
+ add.disabled=true;select.disabled=true;
+ try{
+ const [p,f]=await Promise.all([client.from('produits').select('id,nom,categorie,prix_vente').eq('actif',true).order('nom'),client.from('formules').select('id,nom,prix_vente,avec_dessert').eq('actif',true).order('nom')]);
+ if(p.error)throw p.error;if(f.error)throw f.error;products=p.data;formulas=f.data;
+ select.replaceChildren(new Option('Choisir un article…',''));
+ function group(name,items,type){if(!items.length)return;const g=el('optgroup',undefined,select);g.label=name;for(const x of items)g.append(new Option(x.nom+' — '+money(x.prix_vente),type+':'+x.id));}
+ group('Menus et formules',formulas,'f');for(const [cat,name] of Object.entries(labels))group(name,products.filter(p=>p.categorie===cat),'p');
+ configure();status.textContent='Carte actualisée.';
+ }catch(e){status.textContent='Erreur de chargement de la carte : '+e.message;}
+ finally{select.disabled=false;}
+ }
+ refresh.onclick=async()=>{if(basket.length&&!confirm('Actualiser la carte et vider le panier ?'))return;basket.length=0;draw();catalog();};
+ form.onsubmit=e=>{
+ e.preventDefault();if(busy)return;const {type,item}=selected();if(!item)return;
+ const n=Number(qty.value);if(!Number.isInteger(n)||n<1||n>1000)return;
+ if(basket.length>=100){status.textContent='Maximum 100 lignes par vente.';return;}
+ const payload={quantite:n};const names=[];
+ if(type==='f'){payload.formule_id=item.id;for(const [cat,c] of Object.entries(fields)){const p=products.find(p=>p.id===c.value&&p.categorie===cat);if(!p)return;payload[cat+'_id']=p.id;names.push(p.nom);}}
+ else payload.produit_id=item.id;
+ basket.push({payload,name:item.nom,price:item.prix_vente,detail:names.join(' • ')});qty.value=1;draw();
+ };
+ save.onclick=async()=>{
+ if(busy||!basket.length)return;
+ if(!confirm('Enregistrer cette vente ('+money(sum())+' estimés) ?'))return;
+ busy=true;draw();status.textContent='Enregistrement…';
+ try{
+ const {data,error}=await client.rpc('enregistrer_vente',{p_articles:basket.map(x=>x.payload),p_statut:payment.value});
+ if(error)throw error;
+ basket.length=0;draw();status.textContent='Vente enregistrée : '+data;
+ await history();
+ }catch(e){status.textContent='Erreur ou confirmation indisponible : '+e.message+' — Vérifiez l’historique avant de réessayer.';}
+ finally{busy=false;draw();}
+ };
+ draw();catalog();
+ }
+ const hist=el('div',undefined,zone);hist.className='card';hist.style.marginTop='20px';
+ el('h3',role==='employe'?'Historique de mes ventes':'Historique des ventes',hist);
+ const reload=el('button','Actualiser les ventes',hist);
+ const result=el('div',undefined,hist);
+ async function history(){
+ reload.disabled=true;result.replaceChildren();el('p','Chargement…',result);
+ try{
+ const {data,error}=await client.from('ventes').select('id,employe_id,date_vente,statut,total,date_paiement').order('date_vente',{ascending:false}).limit(100);
+ if(error)throw error;result.replaceChildren();
+ el('p','100 ventes les plus récentes au maximum.',result);
+ if(!data.length){el('p','Aucune vente enregistrée.',result);return;}
+ const table=el('table',undefined,result),head=table.createTHead().insertRow();
+ for(const x of ['Date',...(role==='employe'?[]:['Employé']),'Statut','Total','Détails'])el('th',x,head);
+ const body=table.createTBody();
+ let names={};if(role!=='employe'){const p=await client.from('profils').select('id,nom').in('id',[...new Set(data.map(v=>v.employe_id))]);if(!p.error)for(const x of p.data)names[x.id]=x.nom;}
+ for(const v of data){
+ const tr=body.insertRow();tr.insertCell().textContent=new Date(v.date_vente).toLocaleString('fr-FR');
+ if(role!=='employe')tr.insertCell().textContent=names[v.employe_id]||v.employe_id;
+ tr.insertCell().textContent=({payee:'Payée',impayee:'Impayée',annulee:'Annulée'})[v.statut]||v.statut;
+ tr.insertCell().textContent=money(v.total);
+ const b=el('button','Voir',tr.insertCell());const detail=body.insertRow();detail.hidden=true;const cell=detail.insertCell();cell.colSpan=head.cells.length;
+ b.onclick=async()=>{if(!detail.hidden){detail.hidden=true;return;}detail.hidden=false;cell.textContent='Chargement…';
+ try{const {data,error}=await client.from('lignes_vente').select('nom_produit,quantite,prix_unitaire,composition').eq('vente_id',v.id);if(error)throw error;cell.replaceChildren();for(const l of data){const comp=['plat','boisson','dessert'].map(k=>l.composition?.[k]?.nom).filter(Boolean).join(' • ');el('p',l.quantite+' × '+l.nom_produit+' — '+money(l.quantite*l.prix_unitaire)+(comp?' ('+comp+')':''),cell);}}catch(e){cell.textContent=e.message;}};
+ }
+ }catch(e){result.textContent='Erreur : '+e.message;}finally{reload.disabled=false;}
+ }
+ reload.onclick=history;await history();
 }
 
 async function initialiser(){
