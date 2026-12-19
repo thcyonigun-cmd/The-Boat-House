@@ -1,23 +1,23 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V3.7</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V3.8</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:#081725;color:#eef3f6;font:16px Arial,sans-serif;min-height:100vh} h1,h2{font-family:Georgia,serif;color:#d9b77c} p{color:#b7c6d2;line-height:1.6} button{font:inherit;cursor:pointer;border:1px solid #806c4c;border-radius:8px;padding:12px;background:#17384b;color:white} button:hover,button[aria-current=true]{background:#34536a} button:disabled{opacity:.5;cursor:wait} .connexion{width:min(420px,92%);margin:8vh auto;padding:36px;text-align:center;background:#102638;border:1px solid #c5a36b;border-radius:18px} .connexion button{width:100%;background:#5865f2} img{max-width:100%} .layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh} aside{background:#102638;padding:24px;border-right:1px solid #806c4c} nav{display:grid;gap:8px} nav button{text-align:left} main{padding:32px;min-width:0} header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px} .card{background:#102638;border:1px solid #40576a;border-radius:12px;padding:20px} .card strong{color:#d9b77c} .muted{color:#b7c6d2} @media(max-width:700px){.layout{grid-template-columns:1fr} aside{border-right:0} main{padding:18px} nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style><style>
 body{background:#0a1723} .layout{grid-template-columns:252px minmax(0,1fr)} aside{padding:24px 18px;background:#102333} aside img{display:block;margin:0 auto} aside h2{text-align:center;font-size:21px} #role{text-align:center;font-size:13px;color:#d9b77c;border-bottom:1px solid #304454;padding-bottom:20px} nav{gap:5px} nav button{border:0;background:transparent;color:#c4d1dc;padding:13px 12px;font-size:14px} nav button[aria-current=true]{background:#263b4a;color:#f2d49a;box-shadow:inset 3px 0 #d9b77c} main{padding:36px;max-width:1600px;width:100%;margin:auto;align-self:start} header{border-bottom:1px solid #304454;padding-bottom:18px;margin-bottom:28px} header h1{margin:10px 0;font-size:30px} .cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:20px 0 30px} .card{background:#112637;border:1px solid #304454;padding:22px;border-radius:14px} .metric span{display:block;color:#b7c6d2;font-size:13px} .metric strong{display:block;font-size:30px;margin:16px 0} .metric small{color:#a8bac8} .quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0} .quick button{text-align:left;background:#152c3e;border:1px solid #304454;padding:18px} .quick button:hover{border-color:#d9b77c} .intro{color:#b7c6d2} @media(max-width:1050px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}} @media(max-width:700px){.layout{grid-template-columns:1fr}main{padding:18px} .quick{grid-template-columns:1fr}} 
 #contenu form{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin:12px 0 24px} #contenu form label{display:grid;gap:7px;color:#b7c6d2} #contenu input:not([type=checkbox]),#contenu select{background:#0a1723;color:#eef3f6;border:1px solid #40576a;border-radius:8px;padding:11px;font:inherit;max-width:100%} #contenu form label:has(input[type=checkbox]){display:flex;align-items:center;padding:12px 0} #contenu table{width:100%;border-collapse:collapse} #contenu th,#contenu td{text-align:left;padding:12px;border-bottom:1px solid #304454} #contenu .card{overflow-x:auto} #contenu th{color:#d9b77c}
-</style><style>.vente-confirmation{background:#112637;color:#eef3f6;border:1px solid #d9b77c;border-radius:16px;padding:28px;width:min(420px,90vw);text-align:center;box-shadow:0 20px 70px #0008}.vente-confirmation::backdrop{background:#07121ccc}.vente-confirmation h2{margin-top:0}.vente-montant{font-size:36px;color:#d9b77c}.vente-actions{display:flex;gap:12px;justify-content:center;margin-top:24px;flex-wrap:wrap}.vente-ok{background:#d9b77c;color:#102333;font-weight:bold}.vente-ok:hover{background:#efcf96;color:#102333}</style></head><body>
+</style><style>.vente-confirmation{background:#112637;color:#eef3f6;border:1px solid #d9b77c;border-radius:16px;padding:28px;width:min(420px,90vw);text-align:center;box-shadow:0 20px 70px #0008}.vente-confirmation::backdrop{background:#07121ccc}.vente-confirmation h2{margin-top:0}.vente-montant{font-size:36px;color:#d9b77c}.vente-actions{display:flex;gap:12px;justify-content:center;margin-top:24px;flex-wrap:wrap}.vente-ok{background:#d9b77c;color:#102333;font-weight:bold}.vente-ok:hover{background:#efcf96;color:#102333}</style><style>#service-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}#service-toggle{background:#236b48;border-color:#52b788;font-weight:bold}#service-toggle.en-service{background:#9c303b;border-color:#d96a70}#service-clock{font-variant-numeric:tabular-nums;font-weight:bold}#service-message{font-size:12px;max-width:260px;color:#b7c6d2}</style></head><body>
 <section class="connexion" id="connexion"><img src="LogoTheBoatHouse.png" alt="The Boat House" width="180"><h1>THE BOAT HOUSE</h1><p>Espace de gestion du restaurant</p><button id="login" disabled>Se connecter avec Discord</button><button id="logout" hidden>Se déconnecter</button><p id="message" role="status">Initialisation...</p><small>SANDY SHORES — Espace professionnel</small></section>
-<div id="dashboard" class="layout" hidden><aside><img src="LogoTheBoatHouse.png" alt="The Boat House" width="130"><h2>The Boat House</h2><p id="role"></p><nav id="nav"></nav></aside><main><header><div><small class="muted">ESPACE PROFESSIONNEL / SANDY SHORES</small><h1 id="bienvenue"></h1></div><button id="sortir">Se déconnecter</button></header><section id="contenu"></section><p id="statut" role="status"></p></main></div>
+<div id="dashboard" class="layout" hidden><aside><img src="LogoTheBoatHouse.png" alt="The Boat House" width="130"><h2>The Boat House</h2><p id="role"></p><nav id="nav"></nav></aside><main><header><div><small class="muted">ESPACE PROFESSIONNEL / SANDY SHORES</small><h1 id="bienvenue"></h1></div><div id="service-bar" hidden><button id="service-toggle" disabled>Chargement…</button><div><small id="service-state"></small><div id="service-clock">00:00:00</div></div><small id="service-message" role="status"></small></div><button id="sortir">Se déconnecter</button></header><section id="contenu"></section><p id="statut" role="status"></p></main></div>
 <script>
 const SUPABASE_URL="https://tzrexqqsicaxbsfpyrew.supabase.co";
 const SUPABASE_KEY="sb_publishable_E2S4ZagWMF8wi3IsoJkPnw_UpgaJCCy";
 let client;
 const $=id=>document.getElementById(id);
 const menus={
- direction:["Accueil","Ventes et factures","Produits","Menus et formules","Matières premières","Recettes","Employés","Salaires et commissions","Comptabilité et trésorerie","Historique des actions"],
- staff:["Accueil","Ventes et factures","Produits","Menus et formules","Matières premières","Recettes","Employés","Salaires et commissions","Comptabilité et trésorerie","Historique des actions"],
- employe:["Accueil","Mes ventes","Mes salaires","Menus et formules"]
+ direction:["Accueil","Ventes et factures","Produits","Menus et formules","Matières premières","Recettes","Employés","Salaires et commissions","Services","Comptabilité et trésorerie","Historique des actions"],
+ staff:["Accueil","Ventes et factures","Produits","Menus et formules","Matières premières","Recettes","Employés","Salaires et commissions","Services","Comptabilité et trésorerie","Historique des actions"],
+ employe:["Accueil","Mes ventes","Mes salaires","Mes services","Menus et formules"]
 };
 const descriptions={"Ventes et factures":"Enregistrement et suivi des ventes.","Produits":"Carte, catégories et prix de vente.","Matières premières":"Ingrédients et coûts unitaires.","Recettes":"Composition et coûts de fabrication.","Employés":"Profils et autorisations.","Salaires et commissions":"Suivi des rémunérations.","Comptabilité et trésorerie":"Suivi financier en dollars.","Historique des actions":"Journal des modifications.","Mes ventes":"Suivi de vos propres ventes.","Mes salaires":"Suivi de votre rémunération."};
 function afficher(page,role){
@@ -35,7 +35,7 @@ function afficher(page,role){
  const choix=role==="employe"?["Mes ventes","Mes salaires"]:role==="staff"?["Ventes et factures","Comptabilité et trésorerie"]:["Ventes et factures","Produits","Employés","Comptabilité et trésorerie"];
  for(const nom of choix){const b=element("button",nom+"  →");b.onclick=()=>afficher(nom,role);q.append(b);}zone.append(q);
  const info=document.createElement("div");info.className="card";info.append(element("strong","Activité récente"),element("p","Le suivi des opérations sera disponible après connexion des modules."));zone.append(info);
- }else if(page==="Ventes et factures"||page==="Mes ventes"){ afficherVentes(zone,role); }else if(page==="Salaires et commissions"||page==="Mes salaires"){ afficherSalaires(zone,role); }else if(page==="Employés"){ afficherEmployes(zone,role); }else if(page==="Produits"){ afficherProduits(zone,role); }else if(page==="Menus et formules"){ afficherFormules(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
+ }else if(page==="Ventes et factures"||page==="Mes ventes"){ afficherVentes(zone,role); }else if(page==="Salaires et commissions"||page==="Mes salaires"){ afficherSalaires(zone,role); }else if(page==="Mes services"||page==="Services"){ afficherServices(zone,role); }else if(page==="Employés"){ afficherEmployes(zone,role); }else if(page==="Produits"){ afficherProduits(zone,role); }else if(page==="Menus et formules"){ afficherFormules(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
 }
 
 async function afficherProduits(zone,role){
@@ -424,6 +424,79 @@ async function afficherSalaires(zone,role){
  reload.onclick=()=>run(init);await run(init);
 }
 
+
+let serviceUser=null, serviceOpen=null, serviceBusy=false, serviceKnown=false;
+function dureeService(start,end=Date.now()){
+ const n=Math.max(0,Math.floor((new Date(end)-new Date(start))/1000));
+ return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(v=>String(v).padStart(2,'0')).join(':');
+}
+function dessinerService(){
+ const b=$('service-toggle');
+ b.disabled=serviceBusy||!serviceKnown;
+ b.classList.toggle('en-service',!!serviceOpen);
+ b.textContent=!serviceKnown?'Actualisation…':serviceOpen?'Terminer mon service':'Prendre mon service';
+ $('service-state').textContent=!serviceKnown?'État non confirmé':serviceOpen?'En service':'Hors service';
+ $('service-clock').textContent=serviceOpen?dureeService(serviceOpen.debut_service):'00:00:00';
+}
+async function lireService(){
+ const {data,error}=await client.from('services').select('id,debut_service,fin_service').eq('employe_id',serviceUser).is('fin_service',null).maybeSingle();
+ if(error)throw error;
+ serviceOpen=data;serviceKnown=true;
+}
+async function synchroniserService(){
+ if(serviceBusy)return;
+ serviceBusy=true;dessinerService();
+ try{await lireService();$('service-message').textContent='';}
+ catch(e){serviceKnown=false;$('service-message').textContent='État indisponible : '+e.message;}
+ finally{serviceBusy=false;dessinerService();}
+}
+function activerService(id){
+ serviceUser=id;$('service-bar').hidden=false;
+ $('service-toggle').onclick=async()=>{
+ if(serviceBusy||!serviceKnown)return;
+ serviceBusy=true;dessinerService();
+ let message='';
+ try{
+ const avant=serviceOpen?.id||null;
+ await lireService();
+ if((serviceOpen?.id||null)!==avant)throw Error('État modifié ailleurs. Vérifiez le bouton.');
+ const {error}=await client.rpc(serviceOpen?'terminer_service':'prendre_service');
+ if(error)throw error;
+ }catch(e){message=e.message;}
+ try{await lireService();}catch(e){serviceKnown=false;message+=(message?' — ':'')+e.message;}
+ finally{serviceBusy=false;dessinerService();$('service-message').textContent=message;}
+ if($('nav').querySelector('[aria-current="true"]')?.textContent==='Mes services')afficher('Mes services','employe');
+ };
+ synchroniserService();
+ setInterval(()=>{if(serviceOpen)$('service-clock').textContent=dureeService(serviceOpen.debut_service);},1000);
+ setInterval(synchroniserService,30000);
+ window.addEventListener('focus',synchroniserService);
+}
+async function afficherServices(zone,role){
+ const el=(tag,t,parent)=>{const e=document.createElement(tag);if(t!==undefined)e.textContent=t;if(parent)parent.append(e);return e;};
+ const panel=el('div',undefined,zone);panel.className='card';
+ const refresh=el('button','Actualiser',panel), status=el('p','',panel), list=el('div',undefined,panel);
+ const perso=role==='employe';
+ const fmt=v=>v?new Date(v).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'—';
+ async function charger(){
+ refresh.disabled=true;status.textContent='Chargement…';list.replaceChildren();
+ try{
+ let q=client.from('services').select('id,employe_id,debut_service,fin_service').order('debut_service',{ascending:false}).limit(500);
+ if(perso){const {data,error}=await client.auth.getUser();if(error)throw error;q=q.eq('employe_id',data.user.id);}
+ const {data,error}=await q;if(error)throw error;
+ let noms={};
+ if(!perso){const {data:p,error:e}=await client.from('profils').select('id,nom');if(e)throw e;noms=Object.fromEntries(p.map(x=>[x.id,x.nom]));}
+ status.textContent=data.length+' service(s) affiché(s) — heures de Paris (500 derniers maximum).';
+ if(!data.length){el('p','Aucun service enregistré.',list);return;}
+ const table=el('table',undefined,list),head=table.createTHead().insertRow();
+ for(const t of [...(perso?[]:['Employé']),'Début','Fin','Durée','Statut'])el('th',t,head);
+ const body=table.createTBody();
+ for(const r of data){const tr=body.insertRow();for(const v of [...(perso?[]:[noms[r.employe_id]||r.employe_id]),fmt(r.debut_service),fmt(r.fin_service),dureeService(r.debut_service,r.fin_service||Date.now()),r.fin_service?'Terminé':'En cours'])tr.insertCell().textContent=v;}
+ }catch(e){status.textContent='Erreur : '+e.message;}finally{refresh.disabled=false;}
+ }
+ refresh.onclick=charger;await charger();
+}
+
 async function initialiser(){
  try{
  client=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -438,7 +511,7 @@ async function initialiser(){
  if(!Object.hasOwn(menus,profil.role)){$("message").textContent="Rôle non autorisé.";return;}
  $("bienvenue").textContent="Bienvenue "+profil.nom;$("role").textContent="Accès : "+profil.role;
  for(const page of menus[profil.role]){const b=document.createElement("button");b.textContent=page;b.onclick=()=>afficher(page,profil.role);$("nav").append(b);}
- afficher("Accueil",profil.role);$("connexion").hidden=true;$("dashboard").hidden=false;
+ afficher("Accueil",profil.role);$("connexion").hidden=true;$("dashboard").hidden=false;if(profil.role==="employe")activerService(data.session.user.id);
  }catch(e){$("message").textContent="Erreur : "+e.message;}
 }
 initialiser();
