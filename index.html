@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V3.6</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V3.7</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:#081725;color:#eef3f6;font:16px Arial,sans-serif;min-height:100vh} h1,h2{font-family:Georgia,serif;color:#d9b77c} p{color:#b7c6d2;line-height:1.6} button{font:inherit;cursor:pointer;border:1px solid #806c4c;border-radius:8px;padding:12px;background:#17384b;color:white} button:hover,button[aria-current=true]{background:#34536a} button:disabled{opacity:.5;cursor:wait} .connexion{width:min(420px,92%);margin:8vh auto;padding:36px;text-align:center;background:#102638;border:1px solid #c5a36b;border-radius:18px} .connexion button{width:100%;background:#5865f2} img{max-width:100%} .layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh} aside{background:#102638;padding:24px;border-right:1px solid #806c4c} nav{display:grid;gap:8px} nav button{text-align:left} main{padding:32px;min-width:0} header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px} .card{background:#102638;border:1px solid #40576a;border-radius:12px;padding:20px} .card strong{color:#d9b77c} .muted{color:#b7c6d2} @media(max-width:700px){.layout{grid-template-columns:1fr} aside{border-right:0} main{padding:18px} nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -35,7 +35,7 @@ function afficher(page,role){
  const choix=role==="employe"?["Mes ventes","Mes salaires"]:role==="staff"?["Ventes et factures","Comptabilité et trésorerie"]:["Ventes et factures","Produits","Employés","Comptabilité et trésorerie"];
  for(const nom of choix){const b=element("button",nom+"  →");b.onclick=()=>afficher(nom,role);q.append(b);}zone.append(q);
  const info=document.createElement("div");info.className="card";info.append(element("strong","Activité récente"),element("p","Le suivi des opérations sera disponible après connexion des modules."));zone.append(info);
- }else if(page==="Ventes et factures"||page==="Mes ventes"){ afficherVentes(zone,role); }else if(page==="Employés"){ afficherEmployes(zone,role); }else if(page==="Produits"){ afficherProduits(zone,role); }else if(page==="Menus et formules"){ afficherFormules(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
+ }else if(page==="Ventes et factures"||page==="Mes ventes"){ afficherVentes(zone,role); }else if(page==="Salaires et commissions"||page==="Mes salaires"){ afficherSalaires(zone,role); }else if(page==="Employés"){ afficherEmployes(zone,role); }else if(page==="Produits"){ afficherProduits(zone,role); }else if(page==="Menus et formules"){ afficherFormules(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
 }
 
 async function afficherProduits(zone,role){
@@ -347,6 +347,81 @@ async function afficherEmployes(zone,role){
  }
  refresh.onclick=async()=>{if(busy)return;busy=true;refresh.disabled=true;draw();try{await load();}catch(e){status.textContent='Erreur : '+e.message;}finally{busy=false;refresh.disabled=false;draw();}};
  filter.onchange=draw;await refresh.onclick();
+}
+
+
+async function afficherSalaires(zone,role){
+ const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;};
+ const money=n=>Number(n).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' $';
+ const direction=role==='direction', perso=role==='employe';
+ const status=el('p','Chargement…',zone);status.setAttribute('role','status');
+ const panel=el('div',undefined,zone);panel.className='card';
+ const history=el('div',undefined,zone);history.className='card';history.style.marginTop='20px';
+ const controls=el('div',undefined,panel);
+ const field=(form,label,type)=>{const l=el('label',label,form);const i=el(type==='select'?'select':'input',undefined,l);if(type!=='select')i.type=type;i.required=true;return i;};
+ const button=(parent,label)=>{const b=el('button',label,parent);b.type='button';return b;};
+ const paris=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const part=t=>paris.find(p=>p.type===t).value;
+ const today=new Date(part('year')+'-'+part('month')+'-'+part('day')+'T00:00:00Z');
+ today.setUTCDate(today.getUTCDate()-((today.getUTCDay()+6)%7));
+ const monday=today.toISOString().slice(0,10);
+ let profiles=[],busy=false,sessionId=null;
+ const reload=button(panel,'Actualiser');
+ const result=el('div',undefined,history);
+ async function run(fn){if(busy)return;busy=true;panel.querySelectorAll('button,input,select').forEach(x=>x.disabled=true);history.querySelectorAll('button').forEach(x=>x.disabled=true);try{await fn();}catch(e){status.textContent='Erreur : '+e.message+' — Actualisez avant de réessayer.';}finally{busy=false;panel.querySelectorAll('button,input,select').forEach(x=>x.disabled=false);history.querySelectorAll('button').forEach(x=>x.disabled=false);}}
+ const filter=el('form',undefined,history);
+ const week=field(filter,'Semaine (lundi)','date');week.value=monday;week.required=false;
+ const all=button(filter,'Toutes les semaines');all.onclick=()=>{week.value='';run(load);};
+ filter.onsubmit=e=>{e.preventDefault();run(load);};week.onchange=()=>run(load);
+ function checkMonday(v){return /^\d{4}-\d{2}-\d{2}$/.test(v)&&new Date(v+'T00:00:00Z').getUTCDay()===1;}
+ async function load(){
+  if(week.value&&!checkMonday(week.value))throw Error('Choisissez un lundi.');
+  let q=client.from('salaires').select('id,employe_id,semaine,ventes_payees,commission,prime,plafond,montant_total,paye,date_paiement').order('semaine',{ascending:false}).order('id');
+  if(perso)q=q.eq('employe_id',sessionId);
+  if(week.value)q=q.eq('semaine',week.value);
+  const {data,error}=await q.limit(500);if(error)throw error;
+  result.replaceChildren();
+  el('h3',perso?'Mes rémunérations enregistrées':'Salaires enregistrés',result);
+  if(!data.length){el('p','Aucun salaire calculé pour cette période.',result);return;}
+  el('p',data.length+' résultat(s) — maximum 500.',result);
+  const table=el('table',undefined,result),head=table.createTHead().insertRow();
+  for(const label of ['Semaine',...(perso?[]:['Employé']),'Ventes payées','Commission','Prime','Plafond','Total','Statut','Paiement',...(direction?['Action']:[])])el('th',label,head);
+  const body=table.createTBody();
+  for(const r of data){
+   const tr=body.insertRow(),name=profiles.find(p=>p.id===r.employe_id)?.nom||r.employe_id;
+   for(const value of [r.semaine,...(perso?[]:[name]),money(r.ventes_payees),money(r.commission),money(r.prime),money(r.plafond),money(r.montant_total),r.paye?'Payé':'À payer',r.date_paiement?new Date(r.date_paiement).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'—'])el('td',value,tr);
+   if(direction){const cell=tr.insertCell();if(r.paye)cell.textContent='—';else{
+    const b=button(cell,'Confirmer le paiement');
+    b.onclick=()=>{if(!confirm('Confirmer que '+name+' a bien reçu '+money(r.montant_total)+' en jeu pour la semaine du '+r.semaine+' ?'))return;run(async()=>{const {error}=await client.rpc('valider_salaire',{p_salaire:r.id});if(error)throw error;await load();status.textContent='Paiement enregistré.';});};
+   }}
+  }
+ }
+ async function settings(){
+  controls.replaceChildren();
+  if(perso){el('p','Les commissions sont calculées sur les factures payées. Les salaires apparaissent ici après calcul par la direction.',controls);return;}
+  const {data,error}=await client.from('parametres_salaires').select('commission_pct,plafond').eq('id',1).single();if(error)throw error;
+  el('h3','Paramètres de rémunération',controls);
+  el('p','Taux actuel : '+data.commission_pct+' % • Plafond hebdomadaire : '+money(data.plafond)+'. Les taux historiques sont conservés.',controls);
+  if(!direction)return;
+  const form=el('form',undefined,controls);
+  const rate=field(form,'Commission (%)','number');rate.min=0;rate.max=100;rate.step='.01';rate.value=data.commission_pct;
+  const save=el('button','Enregistrer le taux',form);save.type='submit';
+  form.onsubmit=e=>{e.preventDefault();const n=Number(rate.value);if(!rate.value||!Number.isFinite(n)||n<0||n>100)return;if(!confirm('Appliquer le taux de '+n+' % aux prochaines factures payées ?'))return;run(async()=>{const {error}=await client.from('parametres_salaires').update({commission_pct:n}).eq('id',1).select('id').single();if(error)throw error;await settings();status.textContent='Taux enregistré.';});};
+  el('h3','Calculer un salaire',controls);
+  const calc=el('form',undefined,controls);
+  const employee=field(calc,'Employé','select');employee.add(new Option('Choisir…',''));
+  for(const p of profiles.filter(p=>['direction','employe'].includes(p.role)))employee.add(new Option(p.nom+(p.actif?'':' (inactif)'),p.id));
+  const date=field(calc,'Semaine (lundi)','date');date.value=monday;
+  const prime=field(calc,'Prime ($)','number');prime.min=0;prime.max=14000;prime.step='.01';prime.value=0;
+  const submit=el('button','Calculer / recalculer',calc);submit.type='submit';
+  calc.onsubmit=e=>{e.preventDefault();if(!employee.value||!checkMonday(date.value)||!prime.value||!Number.isFinite(Number(prime.value))||Number(prime.value)<0)return;const who=employee.value,when=date.value,bonus=Number(prime.value);if(!confirm('Calculer ou remplacer le salaire non payé pour cette semaine, avec une prime de '+money(bonus)+' ?'))return;run(async()=>{const {error}=await client.rpc('calculer_salaire',{p_employe:who,p_semaine:when,p_prime:bonus});if(error)throw error;week.value=when;await load();status.textContent='Salaire calculé. Vérifiez le montant avant paiement.';});};
+ }
+ async function init(){
+  const {data,error}=await client.auth.getSession();if(error)throw error;if(!data.session)throw Error('Session expirée');sessionId=data.session.user.id;
+  if(!perso){const p=await client.from('profils').select('id,nom,role,actif').order('nom');if(p.error)throw p.error;profiles=p.data;}
+  await settings();await load();status.textContent=direction?'Direction — gestion des rémunérations':perso?'Espace personnel':'Staff — consultation uniquement';
+ }
+ reload.onclick=()=>run(init);await run(init);
 }
 
 async function initialiser(){
