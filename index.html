@@ -627,7 +627,11 @@ async function afficherMatieres(zone,role){
 async function afficherRecettes(zone,role){
  if(!['direction','staff'].includes(role))return;
  const {el,status,controls,list,run,button,field,table,editable}=v4Panel(zone,role);
- const picker=field(controls,'Produit','select'), summary=el('p','',controls);
+ const picker=field(controls,'Produit','select'), summary=el('div',null,controls);
+ summary.className='cards';summary.style.gridTemplateColumns='repeat(auto-fit,minmax(180px,1fr))';
+ const metrics=['Prix de vente','Coût de production','Marge unitaire'].map(label=>{const card=el('div',null,summary);card.className='card metric';el('span',label,card);return el('strong','—',card);});
+ function recap(...values){metrics.forEach((m,i)=>m.textContent=values[i]??'—');}
+ summary.hidden=true;
  let ingredients=[],selected=null,ingredient,qty,save,form;
  function reset(){selected=null;if(form){form.reset();qty.value=1;save.textContent='Ajouter à la recette';}}
  if(editable){
@@ -655,10 +659,12 @@ async function afficherRecettes(zone,role){
  function options(){if(!editable)return;ingredient.replaceChildren(new Option('Choisir un ingrédient…',''));for(const m of ingredients.filter(m=>m.actif||m.id===selected))ingredient.add(new Option(m.nom+(m.actif?'':' (inactif)'),m.id));if(selected)ingredient.value=selected;}
  async function load(){
  const id=picker.value;options();if(form)form.hidden=!id;
- if(!id){list.replaceChildren();summary.textContent='';status.textContent='Sélectionnez un produit.';return;}
+ if(!id){list.replaceChildren();summary.hidden=true;recap();status.textContent='Sélectionnez un produit.';return;}
+ summary.hidden=false;recap('Chargement…','Chargement…','Chargement…');list.replaceChildren();picker.disabled=true;
+ try{
  const [rows,cost]=await Promise.all([financeRead(client.from('recettes').select('matiere_id,quantite').eq('produit_id',id).order('matiere_id')),financeRead(client.from('couts_production').select('prix_vente,nombre_ingredients,cout_production,marge_unitaire').eq('produit_id',id).single())]);
  if(picker.value!==id)return;
- summary.textContent='Prix de vente : '+financeMoney(cost.prix_vente)+' • Coût de production : '+(rows.length?v4Money(cost.cout_production):'Recette non renseignée')+' • Marge unitaire : '+(cost.marge_unitaire==null?'Non calculée':financeMoney(cost.marge_unitaire));
+ recap(financeMoney(cost.prix_vente),rows.length?v4Money(cost.cout_production):'Non renseigné',cost.marge_unitaire==null?'Non calculée':financeMoney(cost.marge_unitaire));
  const body=table(['Ingrédient','Quantité (items)','Prix par item','Coût total',...(editable?['Actions']:[])]);
  for(const r of rows){const m=ingredients.find(x=>x.id===r.matiere_id);const tr=body.insertRow();
  for(const v of [m?m.nom+(m.actif?'':' (inactif)'):'Ingrédient indisponible',String(Number(r.quantite)),v4Money(m?.cout_unitaire),v4Money(m?.cout_unitaire==null?null:Number(r.quantite)*Number(m.cout_unitaire))])tr.insertCell().textContent=v;
@@ -666,6 +672,7 @@ async function afficherRecettes(zone,role){
  button(c,'Retirer',async()=>{if(!confirm('Retirer cet ingrédient de la recette ?'))return;await financeRead(client.from('recettes').delete().eq('produit_id',id).eq('matiere_id',r.matiere_id).select('matiere_id').single());reset();await load();});}
  }
  status.textContent=rows.length+' ingrédient(s).';
+ }catch(e){recap('Indisponible','Indisponible','Indisponible');throw e;}finally{picker.disabled=false;}
  }
  picker.onchange=()=>{reset();run(load);};button(controls,'Actualiser',catalog);await run(catalog);
 }
