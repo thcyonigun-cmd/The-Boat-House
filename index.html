@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V4.2</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V4.3</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:#081725;color:#eef3f6;font:16px Arial,sans-serif;min-height:100vh} h1,h2{font-family:Georgia,serif;color:#d9b77c} p{color:#b7c6d2;line-height:1.6} button{font:inherit;cursor:pointer;border:1px solid #806c4c;border-radius:8px;padding:12px;background:#17384b;color:white} button:hover,button[aria-current=true]{background:#34536a} button:disabled{opacity:.5;cursor:wait} .connexion{width:min(420px,92%);margin:8vh auto;padding:36px;text-align:center;background:#102638;border:1px solid #c5a36b;border-radius:18px} .connexion button{width:100%;background:#5865f2} img{max-width:100%} .layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh} aside{background:#102638;padding:24px;border-right:1px solid #806c4c} nav{display:grid;gap:8px} nav button{text-align:left} main{padding:32px;min-width:0} header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px} .card{background:#102638;border:1px solid #40576a;border-radius:12px;padding:20px} .card strong{color:#d9b77c} .muted{color:#b7c6d2} @media(max-width:700px){.layout{grid-template-columns:1fr} aside{border-right:0} main{padding:18px} nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -14,6 +14,11 @@ const SUPABASE_URL="https://tzrexqqsicaxbsfpyrew.supabase.co";
 const SUPABASE_KEY="sb_publishable_E2S4ZagWMF8wi3IsoJkPnw_UpgaJCCy";
 let client;
 let estPatron=false;
+let utilisateurId=null;
+const nomAffiche=p=>p?.nom_rp?.trim()||p?.nom||'';
+const peutModifierRP=p=>p.est_patron===true
+ ? estPatron&&p.id===utilisateurId
+ : estPatron||p.id===utilisateurId||p.role!=='direction';
 const libelleRole=p=>p.role==='direction'?(p.est_patron===true?'Patron':'Copatron'):({staff:'Staff',employe:'Employé'}[p.role]||p.role);
 const $=id=>document.getElementById(id);
 const menus={
@@ -247,7 +252,7 @@ async function afficherVentes(zone,role){
  const table=el('table',undefined,result),head=table.createTHead().insertRow();
  for(const x of ['Date',...(role==='employe'?[]:['Employé']),'Statut','Date de paiement','Total','Détails',...(role==='direction'?['Actions']:[])])el('th',x,head);
  const body=table.createTBody();
- let names={};if(role!=='employe'){const p=await client.from('profils').select('id,nom').in('id',[...new Set(data.map(v=>v.employe_id))]);if(!p.error)for(const x of p.data)names[x.id]=x.nom;}
+ let names={};if(role!=='employe'){const p=await client.from('profils').select('id,nom,nom_rp').in('id',[...new Set(data.map(v=>v.employe_id))]);if(!p.error)for(const x of p.data)names[x.id]=nomAffiche(x);}
  for(const v of data){
  const tr=body.insertRow();tr.insertCell().textContent=new Date(v.date_vente).toLocaleString('fr-FR');
  if(role!=='employe')tr.insertCell().textContent=names[v.employe_id]||v.employe_id;
@@ -309,17 +314,20 @@ async function afficherEmployes(zone,role){
  function draw(){
   list.replaceChildren();
   const table=el('table',undefined,list),head=table.createTHead().insertRow();
-  for(const x of ['Nom','Rôle','Statut','Inscription',...(role==='direction'?['Actions']:[])])el('th',x,head);
+  for(const x of ['Pseudo Discord','Nom RP','Rôle','Statut','Inscription',...(role==='direction'?['Actions']:[])])el('th',x,head);
   const body=table.createTBody();
   const visible=profiles.filter(p=>!filter.value||p.statut_compte===filter.value);
   for(const p of visible){
    const tr=body.insertRow();
-   for(const x of [p.nom,libelleRole(p),labels[p.statut_compte]||p.statut_compte,new Date(p.date_creation).toLocaleDateString('fr-FR')])tr.insertCell().textContent=x;
+   for(const x of [p.nom,p.nom_rp||'Non renseigné',libelleRole(p),labels[p.statut_compte]||p.statut_compte,new Date(p.date_creation).toLocaleDateString('fr-FR')])tr.insertCell().textContent=x;
    if(role!=='direction')continue;
    const cell=tr.insertCell();
-   if(p.est_patron===true){cell.textContent='Patron — compte protégé';continue;}
+   if(peutModifierRP(p)){
+    const rp=el('button','Modifier le nom RP',cell);rp.disabled=busy;rp.onclick=()=>editRP(p);
+   }
+   if(p.est_patron===true){el('p','Patron — compte protégé',cell);continue;}
     if(p.role==='direction'){
-     if(!estPatron){cell.textContent='Copatron — accès réservé au Patron';continue;}
+     if(!estPatron){el('p','Gestion des accès réservée au Patron',cell);continue;}
      for(const [label,target,active] of [['Rétrograder en Staff','staff',true],['Rétrograder en Employé','employe',true],['Retirer les accès','employe',false]]){
       const b=el('button',label,cell);b.disabled=busy;b.onclick=()=>changerAcces(p,target,active,label);
      }continue;
@@ -333,19 +341,47 @@ async function afficherEmployes(zone,role){
   }
   if(!visible.length)el('p','Aucun profil correspondant.',list);
  }
+ function editRP(p){
+  if(busy||role!=='direction'||!peutModifierRP(p))return;
+  const d=el('dialog',undefined,document.body);d.className='vente-confirmation';
+  el('h2','Modifier le nom RP',d);
+  el('p','Pseudo Discord : '+p.nom,d);
+  const f=el('form',undefined,d);
+  const name=el('input',undefined,el('label','Nom RP ',f));name.value=p.nom_rp||'';name.required=true;name.maxLength=100;
+  const msg=el('p','',d);msg.setAttribute('role','status');
+  const ok=el('button','Enregistrer',f);ok.type='submit';
+  const cancel=el('button','Annuler',f);cancel.type='button';cancel.onclick=()=>d.close();
+  d.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+  f.onsubmit=async e=>{
+   e.preventDefault();const value=name.value.trim();if(!value||busy)return;
+   busy=true;ok.disabled=true;cancel.disabled=true;refresh.disabled=true;draw();
+   try{
+    const {error}=p.est_patron===true
+      ? await client.rpc('modifier_nom_patron',{p_nom:value})
+      : await client.rpc('modifier_nom_rp',{p_id:p.id,p_nom_rp:value});
+    if(error)throw error;
+    if(p.id===utilisateurId)$('bienvenue').textContent='Bienvenue '+value;
+    d.close();
+    try{await load();status.textContent='Nom RP enregistré.';}
+    catch(e){status.textContent='Nom RP enregistré. Actualisation impossible : '+e.message;}
+   }catch(e){msg.textContent='Erreur : '+e.message;}
+   finally{busy=false;ok.disabled=false;cancel.disabled=false;refresh.disabled=false;draw();}
+  };
+  d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();name.focus();
+ }
  function editProfile(p){
   const d=el('dialog',undefined,document.body);d.className='vente-confirmation';
   el('h2','Modifier le profil',d);
   const f=el('form',undefined,d);
-  const name=el('input',undefined,el('label','Nom ',f));name.value=p.nom;name.required=true;name.maxLength=100;
+  el('p','Pseudo Discord : '+p.nom,f);
   const r=el('select',undefined,el('label','Rôle ',f));r.add(new Option('Employé','employe'));r.add(new Option('Staff','staff'));r.value=p.role;
   const ok=el('button','Enregistrer',f);ok.type='submit';
   const cancel=el('button','Annuler',f);cancel.type='button';cancel.onclick=()=>d.close();
-  f.onsubmit=e=>{e.preventDefault();if(!name.value.trim())return;d.close();save(p,name.value.trim(),r.value,p.statut_compte);};
+  f.onsubmit=e=>{e.preventDefault();d.close();save(p,p.nom,r.value,p.statut_compte);};
   d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
  }
  async function load(){
-  const {data,error}=await client.from('profils').select('id,nom,role,actif,statut_compte,date_creation,est_patron').order('date_creation');
+  const {data,error}=await client.from('profils').select('id,nom,nom_rp,role,actif,statut_compte,date_creation,est_patron').order('date_creation');
   if(error)throw error;profiles=data;status.textContent=profiles.length+' profil(s) — '+profiles.filter(p=>p.statut_compte==='en_attente').length+' en attente';draw();
  }
  async function changerAcces(p,target,active,label){
@@ -405,7 +441,7 @@ async function afficherSalaires(zone,role){
   for(const label of ['Semaine',...(perso?[]:['Employé']),'Ventes payées','Commission','Prime','Plafond','Total','Statut','Paiement',...(direction?['Action']:[])])el('th',label,head);
   const body=table.createTBody();
   for(const r of data){
-   const tr=body.insertRow(),name=profiles.find(p=>p.id===r.employe_id)?.nom||r.employe_id;
+   const tr=body.insertRow(),name=nomAffiche(profiles.find(p=>p.id===r.employe_id))||r.employe_id;
    for(const value of [r.semaine,...(perso?[]:[name]),money(r.ventes_payees),money(r.commission),money(r.prime),money(r.plafond),money(r.montant_total),r.paye?'Payé':'À payer',r.date_paiement?new Date(r.date_paiement).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'—'])el('td',value,tr);
    if(direction){const cell=tr.insertCell();if(r.paye)cell.textContent='—';else{
     const b=button(cell,'Confirmer le paiement');
@@ -427,7 +463,7 @@ async function afficherSalaires(zone,role){
   el('h3','Calculer un salaire',controls);
   const calc=el('form',undefined,controls);
   const employee=field(calc,'Employé','select');employee.add(new Option('Choisir…',''));
-  for(const p of profiles.filter(p=>['direction','employe'].includes(p.role)))employee.add(new Option(p.nom+(p.actif?'':' (inactif)'),p.id));
+  for(const p of profiles.filter(p=>['direction','employe'].includes(p.role)))employee.add(new Option(nomAffiche(p)+(p.actif?'':' (inactif)'),p.id));
   const date=field(calc,'Semaine (lundi)','date');date.value=monday;
   const prime=field(calc,'Prime ($)','number');prime.min=0;prime.max=14000;prime.step='.01';prime.value=0;
   const submit=el('button','Calculer / recalculer',calc);submit.type='submit';
@@ -435,7 +471,7 @@ async function afficherSalaires(zone,role){
  }
  async function init(){
   const {data,error}=await client.auth.getSession();if(error)throw error;if(!data.session)throw Error('Session expirée');sessionId=data.session.user.id;
-  if(!perso){const p=await client.from('profils').select('id,nom,role,actif').order('nom');if(p.error)throw p.error;profiles=p.data;}
+  if(!perso){const p=await client.from('profils').select('id,nom,nom_rp,role,actif').order('nom');if(p.error)throw p.error;profiles=p.data;}
   await settings();await load();status.textContent=direction?'Direction — gestion des rémunérations':perso?'Espace personnel':'Staff — consultation uniquement';
  }
  reload.onclick=()=>run(init);await run(init);
@@ -502,7 +538,7 @@ async function afficherServices(zone,role){
  if(perso){const {data,error}=await client.auth.getUser();if(error)throw error;q=q.eq('employe_id',data.user.id);}
  const {data,error}=await q;if(error)throw error;
  let noms={};
- if(!perso){const {data:p,error:e}=await client.from('profils').select('id,nom');if(e)throw e;noms=Object.fromEntries(p.map(x=>[x.id,x.nom]));}
+ if(!perso){const {data:p,error:e}=await client.from('profils').select('id,nom,nom_rp');if(e)throw e;noms=Object.fromEntries(p.map(x=>[x.id,nomAffiche(x)]));}
  status.textContent=data.length+' service(s) affiché(s) — heures de Paris (500 derniers maximum).';
  if(!data.length){el('p','Aucun service enregistré.',list);return;}
  const table=el('table',undefined,list),head=table.createTHead().insertRow();
@@ -704,11 +740,12 @@ async function initialiser(){
  const {data,error}=await client.auth.getSession();if(error)throw error;
  if(!data.session){$("message").textContent="Connectez-vous pour accéder à votre espace.";$("login").disabled=false;return;}
  $("login").hidden=true;$("logout").hidden=false;
- const {data:profil,error:erreur}=await client.from("profils").select("nom, role, actif, statut_compte, est_patron").eq("id",data.session.user.id).maybeSingle();if(erreur)throw erreur;
+ const {data:profil,error:erreur}=await client.from("profils").select("nom, nom_rp, role, actif, statut_compte, est_patron").eq("id",data.session.user.id).maybeSingle();if(erreur)throw erreur;
  if(!profil||!profil.actif||profil.statut_compte!=="actif"){$("message").textContent=profil?.statut_compte==="desactive"?"Votre compte est désactivé. Contactez la direction.":"Votre compte est en attente d’autorisation.";return;}
  if(!Object.hasOwn(menus,profil.role)){$("message").textContent="Rôle non autorisé.";return;}
+ utilisateurId=data.session.user.id;
  estPatron=profil.role==="direction"&&profil.est_patron===true;
- $("bienvenue").textContent="Bienvenue "+profil.nom;$("role").textContent="Accès : "+libelleRole(profil);
+ $("bienvenue").textContent="Bienvenue "+nomAffiche(profil);$("role").textContent="Accès : "+libelleRole(profil);
  for(const page of menus[profil.role]){const b=document.createElement("button");b.textContent=page;b.onclick=()=>afficher(page,profil.role);$("nav").append(b);}
  afficher("Accueil",profil.role);$("connexion").hidden=true;$("dashboard").hidden=false;if(profil.role==="employe")activerService(data.session.user.id);
  }catch(e){$("message").textContent="Erreur : "+e.message;}
