@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V3.4.1</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V3.5</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:#081725;color:#eef3f6;font:16px Arial,sans-serif;min-height:100vh} h1,h2{font-family:Georgia,serif;color:#d9b77c} p{color:#b7c6d2;line-height:1.6} button{font:inherit;cursor:pointer;border:1px solid #806c4c;border-radius:8px;padding:12px;background:#17384b;color:white} button:hover,button[aria-current=true]{background:#34536a} button:disabled{opacity:.5;cursor:wait} .connexion{width:min(420px,92%);margin:8vh auto;padding:36px;text-align:center;background:#102638;border:1px solid #c5a36b;border-radius:18px} .connexion button{width:100%;background:#5865f2} img{max-width:100%} .layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh} aside{background:#102638;padding:24px;border-right:1px solid #806c4c} nav{display:grid;gap:8px} nav button{text-align:left} main{padding:32px;min-width:0} header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px} .card{background:#102638;border:1px solid #40576a;border-radius:12px;padding:20px} .card strong{color:#d9b77c} .muted{color:#b7c6d2} @media(max-width:700px){.layout{grid-template-columns:1fr} aside{border-right:0} main{padding:18px} nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -143,7 +143,11 @@ async function afficherVentes(zone,role){
  const rows=el('div',undefined,panel);
  const total=el('h3','Total estimé : 0.00 $',panel);
  const checkout=el('div',undefined,panel);
- const payment=field(checkout,'Statut de la facture','select');payment.add(new Option('Payée','payee'));payment.add(new Option('Impayée','impayee'));
+ let payment=null;
+ if(role==='direction'){
+ payment=field(checkout,'Statut de la facture','select');payment.add(new Option('Impayée','impayee'));payment.add(new Option('Payée','payee'));
+ }else{el('p','Statut de la facture : Impayée — validation par la direction.',checkout);}
+ const paymentValue=()=>payment?payment.value:'impayee';
  const save=el('button','Enregistrer la vente',checkout);save.disabled=true;
  const refresh=el('button','Actualiser la carte',checkout);
  let products=[],formulas=[],fields={};
@@ -163,7 +167,7 @@ async function afficherVentes(zone,role){
  const del=el('button','Retirer',tr.insertCell());del.disabled=busy;del.onclick=()=>{basket.splice(i,1);draw();};
  });
  }
- total.textContent='Total estimé : '+money(sum());save.disabled=busy||!basket.length;refresh.disabled=busy;payment.disabled=busy;add.disabled=busy||!select.value;
+ total.textContent='Total estimé : '+money(sum());save.disabled=busy||!basket.length;refresh.disabled=busy;if(payment)payment.disabled=busy;add.disabled=busy||!select.value;
  }
  function selected(){const [type,id]=select.value.split(':');return {type,item:(type==='f'?formulas:products).find(p=>p.id===id)};}
  function configure(){
@@ -207,7 +211,7 @@ async function afficherVentes(zone,role){
  const dialog=document.createElement('dialog');dialog.className='vente-confirmation';
  const title=el('h2','Confirmer la vente',dialog);title.id='vente-confirmation-titre';dialog.setAttribute('aria-labelledby',title.id);
  el('p','Total estimé',dialog);const amount=el('strong',money(sum()),dialog);amount.className='vente-montant';
- el('p','Statut : '+(payment.value==='payee'?'Payée':'Impayée'),dialog);
+ el('p','Statut : '+(paymentValue()==='payee'?'Payée':'Impayée'),dialog);
  const actions=el('div',undefined,dialog);actions.className='vente-actions';
  const back=el('button','Revenir',actions);const ok=el('button','Confirmer la vente',actions);ok.className='vente-ok';
  back.onclick=()=>dialog.close('non');ok.onclick=()=>dialog.close('oui');
@@ -217,7 +221,7 @@ async function afficherVentes(zone,role){
  if(!accepted){busy=false;draw();save.focus();return;}
  status.textContent='Enregistrement…';
  try{
- const {data,error}=await client.rpc('enregistrer_vente',{p_articles:basket.map(x=>x.payload),p_statut:payment.value});
+ const {data,error}=await client.rpc('enregistrer_vente',{p_articles:basket.map(x=>x.payload),p_statut:paymentValue()});
  if(error)throw error;
  basket.length=0;draw();status.textContent='Vente enregistrée : '+data;
  await history();
@@ -229,6 +233,8 @@ async function afficherVentes(zone,role){
  const hist=el('div',undefined,zone);hist.className='card';hist.style.marginTop='20px';
  el('h3',role==='employe'?'Historique de mes ventes':'Historique des ventes',hist);
  const reload=el('button','Actualiser les ventes',hist);
+ const feedback=el('p','',hist);feedback.setAttribute('role','status');
+ let changing=false;
  const result=el('div',undefined,hist);
  async function history(){
  reload.disabled=true;result.replaceChildren();el('p','Chargement…',result);
@@ -238,21 +244,52 @@ async function afficherVentes(zone,role){
  el('p','100 ventes les plus récentes au maximum.',result);
  if(!data.length){el('p','Aucune vente enregistrée.',result);return;}
  const table=el('table',undefined,result),head=table.createTHead().insertRow();
- for(const x of ['Date',...(role==='employe'?[]:['Employé']),'Statut','Total','Détails'])el('th',x,head);
+ for(const x of ['Date',...(role==='employe'?[]:['Employé']),'Statut','Date de paiement','Total','Détails',...(role==='direction'?['Actions']:[])])el('th',x,head);
  const body=table.createTBody();
  let names={};if(role!=='employe'){const p=await client.from('profils').select('id,nom').in('id',[...new Set(data.map(v=>v.employe_id))]);if(!p.error)for(const x of p.data)names[x.id]=x.nom;}
  for(const v of data){
  const tr=body.insertRow();tr.insertCell().textContent=new Date(v.date_vente).toLocaleString('fr-FR');
  if(role!=='employe')tr.insertCell().textContent=names[v.employe_id]||v.employe_id;
  tr.insertCell().textContent=({payee:'Payée',impayee:'Impayée',annulee:'Annulée'})[v.statut]||v.statut;
+ tr.insertCell().textContent=v.date_paiement?new Date(v.date_paiement).toLocaleString('fr-FR'):'—';
  tr.insertCell().textContent=money(v.total);
- const b=el('button','Voir',tr.insertCell());const detail=body.insertRow();detail.hidden=true;const cell=detail.insertCell();cell.colSpan=head.cells.length;
+ const b=el('button','Voir',tr.insertCell());
+ if(role==='direction'){
+ const actions=tr.insertCell();
+ const action=(label,target)=>{
+ const button=el('button',label,actions);button.type='button';
+ button.onclick=async()=>{
+ if(changing)return;
+ changing=true;reload.disabled=true;
+ const dialog=el('dialog',undefined,document.body);dialog.className='vente-confirmation';dialog.setAttribute('aria-label',label);
+ el('h2',label,dialog);el('p','Facture de '+(names[v.employe_id]||v.employe_id),dialog);
+ const amount=el('strong',money(v.total),dialog);amount.className='vente-montant';
+ el('p',target==='payee'?'Confirmez que le paiement a bien été encaissé en jeu.':'Confirmez l’annulation de cette facture.',dialog);
+ const buttons=el('div',undefined,dialog);buttons.className='vente-actions';
+ const back=el('button','Revenir',buttons),ok=el('button','Confirmer',buttons);ok.className='vente-ok';
+ back.onclick=()=>dialog.close('non');ok.onclick=()=>dialog.close('oui');
+ try{
+ const accepted=await new Promise(resolve=>{dialog.addEventListener('close',()=>resolve(dialog.returnValue==='oui'),{once:true});dialog.showModal();back.focus();});
+ if(!accepted)return;
+ const {error}=await client.rpc('modifier_statut_facture',{p_vente_id:v.id,p_statut:target});
+ if(error)throw error;
+ feedback.textContent=target==='payee'?'Paiement validé.':'Facture annulée.';
+ await history();
+ }catch(e){feedback.textContent='Erreur : '+e.message+' — Actualisez les ventes avant de réessayer.';}
+ finally{dialog.remove();changing=false;reload.disabled=false;}
+ };
+ };
+ if(v.statut==='impayee')action('Valider le paiement','payee');
+ if(v.statut==='impayee'||v.statut==='payee')action('Annuler la facture','annulee');
+ if(v.statut==='annulee')actions.textContent='—';
+ }
+ const detail=body.insertRow();detail.hidden=true;const cell=detail.insertCell();cell.colSpan=head.cells.length;
  b.onclick=async()=>{if(!detail.hidden){detail.hidden=true;return;}detail.hidden=false;cell.textContent='Chargement…';
  try{const {data,error}=await client.from('lignes_vente').select('nom_produit,quantite,prix_unitaire,composition').eq('vente_id',v.id);if(error)throw error;cell.replaceChildren();for(const l of data){const comp=['plat','boisson','dessert'].map(k=>l.composition?.[k]?.nom).filter(Boolean).join(' • ');el('p',l.quantite+' × '+l.nom_produit+' — '+money(l.quantite*l.prix_unitaire)+(comp?' ('+comp+')':''),cell);}}catch(e){cell.textContent=e.message;}};
  }
  }catch(e){result.textContent='Erreur : '+e.message;}finally{reload.disabled=false;}
  }
- reload.onclick=history;await history();
+ reload.onclick=()=>{if(!changing)history();};await history();
 }
 
 async function initialiser(){
