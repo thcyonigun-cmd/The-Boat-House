@@ -5,7 +5,7 @@
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:#081725;color:#eef3f6;font:16px Arial,sans-serif;min-height:100vh} h1,h2{font-family:Georgia,serif;color:#d9b77c} p{color:#b7c6d2;line-height:1.6} button{font:inherit;cursor:pointer;border:1px solid #806c4c;border-radius:8px;padding:12px;background:#17384b;color:white} button:hover,button[aria-current=true]{background:#34536a} button:disabled{opacity:.5;cursor:wait} .connexion{width:min(420px,92%);margin:8vh auto;padding:36px;text-align:center;background:#102638;border:1px solid #c5a36b;border-radius:18px} .connexion button{width:100%;background:#5865f2} img{max-width:100%} .layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh} aside{background:#102638;padding:24px;border-right:1px solid #806c4c} nav{display:grid;gap:8px} nav button{text-align:left} main{padding:32px;min-width:0} header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px} .card{background:#102638;border:1px solid #40576a;border-radius:12px;padding:20px} .card strong{color:#d9b77c} .muted{color:#b7c6d2} @media(max-width:700px){.layout{grid-template-columns:1fr} aside{border-right:0} main{padding:18px} nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style><style>
 body{background:#0a1723} .layout{grid-template-columns:252px minmax(0,1fr)} aside{padding:24px 18px;background:#102333} aside img{display:block;margin:0 auto} aside h2{text-align:center;font-size:21px} #role{text-align:center;font-size:13px;color:#d9b77c;border-bottom:1px solid #304454;padding-bottom:20px} nav{gap:5px} nav button{border:0;background:transparent;color:#c4d1dc;padding:13px 12px;font-size:14px} nav button[aria-current=true]{background:#263b4a;color:#f2d49a;box-shadow:inset 3px 0 #d9b77c} main{padding:36px;max-width:1600px;width:100%;margin:auto;align-self:start} header{border-bottom:1px solid #304454;padding-bottom:18px;margin-bottom:28px} header h1{margin:10px 0;font-size:30px} .cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:20px 0 30px} .card{background:#112637;border:1px solid #304454;padding:22px;border-radius:14px} .metric span{display:block;color:#b7c6d2;font-size:13px} .metric strong{display:block;font-size:30px;margin:16px 0} .metric small{color:#a8bac8} .quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0} .quick button{text-align:left;background:#152c3e;border:1px solid #304454;padding:18px} .quick button:hover{border-color:#d9b77c} .intro{color:#b7c6d2} @media(max-width:1050px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}} @media(max-width:700px){.layout{grid-template-columns:1fr}main{padding:18px} .quick{grid-template-columns:1fr}} 
-#contenu form{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin:12px 0 24px} #contenu form label{display:grid;gap:7px;color:#b7c6d2} #contenu input:not([type=checkbox]){background:#0a1723;color:#eef3f6;border:1px solid #40576a;border-radius:8px;padding:11px;font:inherit;max-width:100%} #contenu form label:has(input[type=checkbox]){display:flex;align-items:center;padding:12px 0} #contenu table{width:100%;border-collapse:collapse} #contenu th,#contenu td{text-align:left;padding:12px;border-bottom:1px solid #304454} #contenu .card{overflow-x:auto} #contenu th{color:#d9b77c}
+#contenu form{display:flex;flex-wrap:wrap;gap:14px;align-items:end;margin:12px 0 24px} #contenu form label{display:grid;gap:7px;color:#b7c6d2} #contenu input:not([type=checkbox]),#contenu select{background:#0a1723;color:#eef3f6;border:1px solid #40576a;border-radius:8px;padding:11px;font:inherit;max-width:100%} #contenu form label:has(input[type=checkbox]){display:flex;align-items:center;padding:12px 0} #contenu table{width:100%;border-collapse:collapse} #contenu th,#contenu td{text-align:left;padding:12px;border-bottom:1px solid #304454} #contenu .card{overflow-x:auto} #contenu th{color:#d9b77c}
 </style></head><body>
 <section class="connexion" id="connexion"><img src="LogoTheBoatHouse.png" alt="The Boat House" width="180"><h1>THE BOAT HOUSE</h1><p>Espace de gestion du restaurant</p><button id="login" disabled>Se connecter avec Discord</button><button id="logout" hidden>Se déconnecter</button><p id="message" role="status">Initialisation...</p><small>SANDY SHORES — Espace professionnel</small></section>
 <div id="dashboard" class="layout" hidden><aside><img src="LogoTheBoatHouse.png" alt="The Boat House" width="130"><h2>The Boat House</h2><p id="role"></p><nav id="nav"></nav></aside><main><header><div><small class="muted">ESPACE PROFESSIONNEL / SANDY SHORES</small><h1 id="bienvenue"></h1></div><button id="sortir">Se déconnecter</button></header><section id="contenu"></section><p id="statut" role="status"></p></main></div>
@@ -43,19 +43,18 @@ async function afficherProduits(zone,role){
  const status=document.createElement("p");status.setAttribute("role","status");panel.append(status);
  const list=document.createElement("div");
  const editable=role==="direction";
+ const categories={plat:"Plat principal",dessert:"Dessert",boisson:"Boisson sans alcool",alcool:"Boisson alcoolisée"};
  let selected=null;
  const form=document.createElement("form");
  const fields={};
  if(editable){
   for(const [key,label,type] of [["nom","Nom du produit","text"],["categorie","Catégorie","text"],["prix_vente","Prix de vente ($)","number"]]){
    const l=document.createElement("label");l.textContent=label;
-   const input=document.createElement("input");input.type=type;input.required=true;
+   const input=document.createElement(key==="categorie"?"select":"input");if(key!=="categorie")input.type=type;input.required=true;
    if(type==="number"){input.min="0";input.step="0.01";}
-   if(key==="categorie"){input.setAttribute("list","categories");}
+   if(key==="categorie"){const placeholder=new Option("Choisir une catégorie", "", true, true);placeholder.disabled=true;input.add(placeholder);for(const [value,label] of Object.entries(categories))input.add(new Option(label,value));}
    l.append(input);form.append(l);fields[key]=input;
   }
-  const dl=document.createElement("datalist");dl.id="categories";
-  for(const cat of ["Plat principal","Dessert","Boisson sans alcool","Boisson alcoolisée"]){const o=document.createElement("option");o.value=cat;dl.append(o);}form.append(dl);
   const label=document.createElement("label");const active=document.createElement("input");active.type="checkbox";active.checked=true;label.append(active," Produit disponible");form.append(label);fields.actif=active;
   const save=document.createElement("button");save.type="submit";save.textContent="Ajouter le produit";
   const reset=document.createElement("button");reset.type="button";reset.textContent="Annuler / Nouveau";
@@ -83,7 +82,7 @@ async function afficherProduits(zone,role){
   const table=document.createElement("table");const head=table.createTHead().insertRow();
   for(const name of ["Produit","Catégorie","Prix ($)","Disponibilité",...(editable?["Action"]:[])]){const th=document.createElement("th");th.textContent=name;head.append(th);}
   const body=table.createTBody();
-  for(const p of data){const tr=body.insertRow();for(const val of [p.nom,p.categorie,Number(p.prix_vente).toFixed(2)+" $",p.actif?"Disponible":"Indisponible"]){tr.insertCell().textContent=val;}
+  for(const p of data){const tr=body.insertRow();for(const val of [p.nom,categories[p.categorie]||p.categorie,Number(p.prix_vente).toFixed(2)+" $",p.actif?"Disponible":"Indisponible"]){tr.insertCell().textContent=val;}
    if(editable){const b=document.createElement("button");b.textContent="Modifier";b.onclick=()=>form.editProduct(p);tr.insertCell().append(b);}
   }
   list.append(table);
