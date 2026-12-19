@@ -15,9 +15,9 @@ const SUPABASE_KEY="sb_publishable_E2S4ZagWMF8wi3IsoJkPnw_UpgaJCCy";
 let client;
 const $=id=>document.getElementById(id);
 const menus={
- direction:["Accueil","Ventes et factures","Produits","Matières premières","Recettes","Employés","Salaires et commissions","Comptabilité et trésorerie","Historique des actions"],
- staff:["Accueil","Ventes et factures","Produits","Matières premières","Recettes","Employés","Salaires et commissions","Comptabilité et trésorerie","Historique des actions"],
- employe:["Accueil","Mes ventes","Mes salaires"]
+ direction:["Accueil","Ventes et factures","Produits","Menus et formules","Matières premières","Recettes","Employés","Salaires et commissions","Comptabilité et trésorerie","Historique des actions"],
+ staff:["Accueil","Ventes et factures","Produits","Menus et formules","Matières premières","Recettes","Employés","Salaires et commissions","Comptabilité et trésorerie","Historique des actions"],
+ employe:["Accueil","Mes ventes","Mes salaires","Menus et formules"]
 };
 const descriptions={"Ventes et factures":"Enregistrement et suivi des ventes.","Produits":"Carte, catégories et prix de vente.","Matières premières":"Ingrédients et coûts unitaires.","Recettes":"Composition et coûts de fabrication.","Employés":"Profils et autorisations.","Salaires et commissions":"Suivi des rémunérations.","Comptabilité et trésorerie":"Suivi financier en dollars.","Historique des actions":"Journal des modifications.","Mes ventes":"Suivi de vos propres ventes.","Mes salaires":"Suivi de votre rémunération."};
 function afficher(page,role){
@@ -35,7 +35,7 @@ function afficher(page,role){
  const choix=role==="employe"?["Mes ventes","Mes salaires"]:role==="staff"?["Ventes et factures","Comptabilité et trésorerie"]:["Ventes et factures","Produits","Employés","Comptabilité et trésorerie"];
  for(const nom of choix){const b=element("button",nom+"  →");b.onclick=()=>afficher(nom,role);q.append(b);}zone.append(q);
  const info=document.createElement("div");info.className="card";info.append(element("strong","Activité récente"),element("p","Le suivi des opérations sera disponible après connexion des modules."));zone.append(info);
- }else if(page==="Produits"){ afficherProduits(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
+ }else if(page==="Produits"){ afficherProduits(zone,role); }else if(page==="Menus et formules"){ afficherFormules(zone,role); }else{const bloc=document.createElement("div");bloc.className="card";bloc.append(element("p",descriptions[page]||""),element("p","Module en préparation — aucune donnée métier chargée ou modifiée."));zone.append(bloc);}
 }
 
 async function afficherProduits(zone,role){
@@ -90,6 +90,35 @@ async function afficherProduits(zone,role){
   list.append(table);
  }
  try{await charger();}catch(e){status.textContent="Erreur de chargement : "+e.message;}
+}
+
+async function afficherFormules(zone,role){
+ const panel=document.createElement('div');panel.className='card';zone.append(panel);
+ const status=document.createElement('p');status.setAttribute('role','status');panel.append(status);
+ const list=document.createElement('div');panel.append(list);
+ const editable=role==='direction';
+ async function charger(){
+ status.textContent='Chargement…';
+ const {data,error}=await client.from('formules').select('id,nom,prix_vente,avec_dessert,actif').order('avec_dessert').order('nom');
+ if(error)throw error;
+ list.replaceChildren();status.textContent=data.length+' formule(s)';
+ for(const p of data){
+ const bloc=document.createElement('div');bloc.className='card';list.append(bloc);
+ const titre=document.createElement('h3');titre.textContent=p.nom;bloc.append(titre);
+ const desc=document.createElement('p');desc.textContent='Plat + boisson sans alcool'+(p.avec_dessert?' + dessert':'');bloc.append(desc);
+ const info=document.createElement('p');info.textContent=Number(p.prix_vente).toFixed(2)+' $ — '+(p.actif?'Disponible':'Indisponible');bloc.append(info);
+ if(!editable)continue;
+ const form=document.createElement('form');bloc.append(form);
+ function champ(label,type,value){const l=document.createElement('label');l.textContent=label;const i=document.createElement('input');i.type=type;i.value=value;i.required=true;l.append(i);form.append(l);return i;}
+ const nom=champ('Nom','text',p.nom);const prix=champ('Prix ($)','number',p.prix_vente);prix.min='0.01';prix.max='99999999.99';prix.step='0.01';
+ const save=document.createElement('button');save.type='submit';save.textContent='Enregistrer';form.append(save);
+ const toggle=document.createElement('button');toggle.type='button';toggle.textContent=p.actif?'Désactiver':'Réactiver';form.append(toggle);
+ async function modifier(payload){save.disabled=true;toggle.disabled=true;try{const {error}=await client.from('formules').update(payload).eq('id',p.id).select('id').single();if(error)throw error;await charger();status.textContent='Formule mise à jour.';}catch(e){status.textContent='Erreur : '+e.message;}finally{save.disabled=false;toggle.disabled=false;}}
+ form.onsubmit=e=>{e.preventDefault();if(!nom.value.trim()||!Number.isFinite(Number(prix.value))||Number(prix.value)<=0){status.textContent='Nom et prix valide requis.';return;}modifier({nom:nom.value.trim(),prix_vente:Number(prix.value)});};
+ toggle.onclick=()=>modifier({actif:!p.actif});
+ }
+ }
+ try{await charger();}catch(e){status.textContent='Erreur de chargement : '+e.message;}
 }
 
 async function initialiser(){
