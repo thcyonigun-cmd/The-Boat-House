@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V4.3</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Boat House | Gestion V4.4</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:#081725;color:#eef3f6;font:16px Arial,sans-serif;min-height:100vh} h1,h2{font-family:Georgia,serif;color:#d9b77c} p{color:#b7c6d2;line-height:1.6} button{font:inherit;cursor:pointer;border:1px solid #806c4c;border-radius:8px;padding:12px;background:#17384b;color:white} button:hover,button[aria-current=true]{background:#34536a} button:disabled{opacity:.5;cursor:wait} .connexion{width:min(420px,92%);margin:8vh auto;padding:36px;text-align:center;background:#102638;border:1px solid #c5a36b;border-radius:18px} .connexion button{width:100%;background:#5865f2} img{max-width:100%} .layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh} aside{background:#102638;padding:24px;border-right:1px solid #806c4c} nav{display:grid;gap:8px} nav button{text-align:left} main{padding:32px;min-width:0} header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px} .card{background:#102638;border:1px solid #40576a;border-radius:12px;padding:20px} .card strong{color:#d9b77c} .muted{color:#b7c6d2} @media(max-width:700px){.layout{grid-template-columns:1fr} aside{border-right:0} main{padding:18px} nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -310,7 +310,21 @@ async function afficherEmployes(zone,role){
  const labels={en_attente:'En attente',actif:'Actif',desactive:'Désactivé'};
  const roles={direction:'Direction',staff:'Staff',employe:'Employé'};
  filter.add(new Option('Tous les statuts',''));for(const [k,v] of Object.entries(labels))filter.add(new Option(v,k));
- const list=el('div',undefined,panel);let profiles=[],busy=false;
+ const fiche=el('div',undefined,panel);
+ const list=el('div',undefined,panel);let profiles=[],busy=false,ribs=new Map();
+ const picker=el('select',undefined,fiche);picker.setAttribute('aria-label','Choisir un employé');
+ const details=el('div',undefined,fiche);
+ function drawFiche(){
+  details.replaceChildren();const p=profiles.find(x=>x.id===picker.value);if(!p)return;
+  el('p',nomAffiche(p)+' — '+libelleRole(p),details);
+  if(role!=='direction')return;
+  if(peutModifierRP(p)){const b=el('button','Modifier le nom RP',details);b.onclick=()=>editRP(p);}
+  const f=el('form',undefined,details),i=el('input',undefined,el('label','RIB RP',f));i.value=ribs.get(p.id)||'';i.maxLength=100;i.required=true;
+  const b=el('button','Enregistrer le RIB RP',f);b.type='submit';
+  f.onsubmit=async e=>{e.preventDefault();if(busy||!i.value.trim())return;busy=true;b.disabled=true;
+   try{const {error}=await client.from('rib_employes').upsert({employe_id:p.id,rib_rp:i.value.trim()});if(error)throw error;await load();status.textContent='RIB RP enregistré.';}catch(e){status.textContent='Erreur : '+e.message;}finally{busy=false;b.disabled=false;draw();}};
+ }
+ picker.onchange=drawFiche;
  function draw(){
   list.replaceChildren();
   const table=el('table',undefined,list),head=table.createTHead().insertRow();
@@ -382,7 +396,11 @@ async function afficherEmployes(zone,role){
  }
  async function load(){
   const {data,error}=await client.from('profils').select('id,nom,nom_rp,role,actif,statut_compte,date_creation,est_patron').order('date_creation');
-  if(error)throw error;profiles=data;status.textContent=profiles.length+' profil(s) — '+profiles.filter(p=>p.statut_compte==='en_attente').length+' en attente';draw();
+  if(error)throw error;profiles=data;
+  if(role==='direction'){const r=await client.from('rib_employes').select('employe_id,rib_rp');if(r.error)throw r.error;ribs=new Map(r.data.map(x=>[x.employe_id,x.rib_rp]));}
+  const previous=picker.value;picker.replaceChildren(new Option('Choisir un employé…',''));
+  for(const p of [...profiles].sort((a,b)=>nomAffiche(a).localeCompare(nomAffiche(b),'fr')))picker.add(new Option(nomAffiche(p),p.id));
+  picker.value=previous;drawFiche();status.textContent=profiles.length+' profil(s) — '+profiles.filter(p=>p.statut_compte==='en_attente').length+' en attente';draw();
  }
  async function changerAcces(p,target,active,label){
    if(busy||role!=='direction'||!estPatron||p.est_patron===true)return;
@@ -404,79 +422,63 @@ async function afficherEmployes(zone,role){
 
 
 async function afficherSalaires(zone,role){
- const el=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;};
- const money=n=>Number(n).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' $';
- const direction=role==='direction', perso=role==='employe';
+ const el=(tag,t,p)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;if(p)p.append(n);return n;};
+ const money=n=>n==null?'—':Number(n).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2})+' $';
+ const direction=role==='direction',perso=role==='employe';
+ const monday=()=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const v=k=>parts.find(x=>x.type===k).value;const d=new Date(v('year')+'-'+v('month')+'-'+v('day')+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return d.toISOString().slice(0,10);};
  const status=el('p','Chargement…',zone);status.setAttribute('role','status');
+ const settings=el('div',undefined,zone);settings.className='card';
+ const controls=el('form',undefined,zone);
+ const week=el('input',undefined,el('label','Semaine (lundi)',controls));week.type='date';week.value=monday();week.max=monday();week.required=true;
+ const button=(p,t)=>{const b=el('button',t,p);b.type='button';return b;};
+ const prev=button(controls,'Semaine précédente'),next=button(controls,'Semaine suivante'),current=button(controls,'Semaine actuelle'),refresh=button(controls,'Actualiser');
+ const summary=el('div',undefined,zone);summary.className='cards';
  const panel=el('div',undefined,zone);panel.className='card';
- const history=el('div',undefined,zone);history.className='card';history.style.marginTop='20px';
- const controls=el('div',undefined,panel);
- const field=(form,label,type)=>{const l=el('label',label,form);const i=el(type==='select'?'select':'input',undefined,l);if(type!=='select')i.type=type;i.required=true;return i;};
- const button=(parent,label)=>{const b=el('button',label,parent);b.type='button';return b;};
- const paris=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
- const part=t=>paris.find(p=>p.type===t).value;
- const today=new Date(part('year')+'-'+part('month')+'-'+part('day')+'T00:00:00Z');
- today.setUTCDate(today.getUTCDate()-((today.getUTCDay()+6)%7));
- const monday=today.toISOString().slice(0,10);
- let profiles=[],busy=false,sessionId=null;
- const reload=button(panel,'Actualiser');
- const result=el('div',undefined,history);
- async function run(fn){if(busy)return;busy=true;panel.querySelectorAll('button,input,select').forEach(x=>x.disabled=true);history.querySelectorAll('button').forEach(x=>x.disabled=true);try{await fn();}catch(e){status.textContent='Erreur : '+e.message+' — Actualisez avant de réessayer.';}finally{busy=false;panel.querySelectorAll('button,input,select').forEach(x=>x.disabled=false);history.querySelectorAll('button').forEach(x=>x.disabled=false);}}
- const filter=el('form',undefined,history);
- const week=field(filter,'Semaine (lundi)','date');week.value=monday;week.required=false;
- const all=button(filter,'Toutes les semaines');all.onclick=()=>{week.value='';run(load);};
- filter.onsubmit=e=>{e.preventDefault();run(load);};week.onchange=()=>run(load);
- function checkMonday(v){return /^\d{4}-\d{2}-\d{2}$/.test(v)&&new Date(v+'T00:00:00Z').getUTCDay()===1;}
+ let busy=false,lastMonday=monday(),timer;
+ async function run(fn){if(busy)return;busy=true;try{await fn();}catch(e){status.textContent='Erreur : '+e.message;}finally{busy=false;}}
+ function shift(n){const d=new Date(week.value+'T00:00:00Z');if(!Number.isFinite(+d))return;d.setUTCDate(d.getUTCDate()+n*7);const v=d.toISOString().slice(0,10);if(v<=monday()){week.value=v;run(load);}}
+ prev.onclick=()=>shift(-1);next.onclick=()=>shift(1);current.onclick=()=>{week.value=monday();run(load);};refresh.onclick=()=>run(load);week.onchange=()=>run(load);controls.onsubmit=e=>{e.preventDefault();run(load);};
+ async function config(){
+  settings.replaceChildren();
+  if(perso){el('p','Estimation automatique sur les factures encaissées. Paiement après clôture de la semaine.',settings);return;}
+  const {data,error}=await client.from('parametres_salaires').select('commission_pct,plafond,plafond_direction').eq('id',1).single();if(error)throw error;
+  el('h3','Paramètres de rémunération',settings);
+  el('p','Commission : '+data.commission_pct+' % • Employé : '+money(data.plafond)+' • Direction : '+money(data.plafond_direction),settings);
+  if(!direction||!estPatron)return;
+  const f=el('form',undefined,settings),rate=el('input',undefined,el('label','Commission (%)',f));rate.type='number';rate.min=0;rate.max=100;rate.step='.01';rate.required=true;rate.value=data.commission_pct;
+  const b=el('button','Enregistrer le taux',f);b.type='submit';
+  f.onsubmit=e=>{e.preventDefault();if(!f.reportValidity()||!confirm('Appliquer ce taux aux prochaines factures encaissées ?'))return;run(async()=>{const {error}=await client.from('parametres_salaires').update({commission_pct:Number(rate.value)}).eq('id',1).select('id').single();if(error)throw error;await config();await load();status.textContent='Taux enregistré.';});};
+ }
  async function load(){
-  if(week.value&&!checkMonday(week.value))throw Error('Choisissez un lundi.');
-  let q=client.from('salaires').select('id,employe_id,semaine,ventes_payees,commission,prime,plafond,montant_total,paye,date_paiement').order('semaine',{ascending:false}).order('id');
-  if(perso)q=q.eq('employe_id',sessionId);
-  if(week.value)q=q.eq('semaine',week.value);
-  const {data,error}=await q.limit(500);if(error)throw error;
-  result.replaceChildren();
-  el('h3',perso?'Mes rémunérations enregistrées':'Salaires enregistrés',result);
-  if(!data.length){el('p','Aucun salaire calculé pour cette période.',result);return;}
-  el('p',data.length+' résultat(s) — maximum 500.',result);
-  const table=el('table',undefined,result),head=table.createTHead().insertRow();
-  for(const label of ['Semaine',...(perso?[]:['Employé']),'Ventes payées','Commission','Prime','Plafond','Total','Statut','Paiement',...(direction?['Action']:[])])el('th',label,head);
+  const selected=week.value;if(!selected||new Date(selected+'T00:00:00Z').getUTCDay()!==1||selected>monday())throw Error('Choisissez un lundi non futur.');
+  const {data,error}=await client.rpc('salaires_automatiques',{p_semaine:selected});if(error)throw error;
+  let ribs=new Map();if(direction){const r=await client.from('rib_employes').select('employe_id,rib_rp');if(r.error)throw r.error;ribs=new Map(r.data.map(x=>[x.employe_id,x.rib_rp]));}
+  if(!zone.isConnected||week.value!==selected)return;
+  summary.replaceChildren();panel.replaceChildren();
+  const sum=(key,rows=data)=>rows.reduce((a,r)=>a+Number(r[key]||0),0);
+  const incomplete=data.some(r=>r.montant_total==null);
+  for(const [label,value] of [['Ventes encaissées',money(sum('ventes_payees'))],['Salaires estimés',incomplete?'À vérifier':money(sum('montant_total'))],['Salaires payés',money(sum('montant_total',data.filter(r=>r.paye)))],['Reste à payer',incomplete?'À vérifier':money(sum('montant_total',data.filter(r=>!r.paye)))]]){const c=el('div',undefined,summary);c.className='card metric';el('span',label,c);el('strong',value,c);}
+  el('h3',perso?'Mes salaires':'Salaires et commissions',panel);
+  el('p',selected===monday()?'Semaine en cours — estimations':'Semaine clôturée — historique et paiements',panel);
+  const table=el('table',undefined,panel),head=table.createTHead().insertRow();
+  for(const t of [...(perso?[]:['Nom RP']),'Nombre de ventes','Ventes encaissées','Commission','Prime','Plafond','Salaire','Statut',...(direction?['RIB RP','Action']:[])])el('th',t,head);
   const body=table.createTBody();
   for(const r of data){
-   const tr=body.insertRow(),name=nomAffiche(profiles.find(p=>p.id===r.employe_id))||r.employe_id;
-   for(const value of [r.semaine,...(perso?[]:[name]),money(r.ventes_payees),money(r.commission),money(r.prime),money(r.plafond),money(r.montant_total),r.paye?'Payé':'À payer',r.date_paiement?new Date(r.date_paiement).toLocaleString('fr-FR',{timeZone:'Europe/Paris'}):'—'])el('td',value,tr);
-   if(direction){const cell=tr.insertCell();if(r.paye)cell.textContent='—';else{
-    const b=button(cell,'Confirmer le paiement');
-    b.onclick=()=>{if(!confirm('Confirmer que '+name+' a bien reçu '+money(r.montant_total)+' en jeu pour la semaine du '+r.semaine+' ?'))return;run(async()=>{const {error}=await client.rpc('valider_salaire',{p_salaire:r.id});if(error)throw error;await load();status.textContent='Paiement enregistré.';});};
-   }}
+   const tr=body.insertRow();
+   for(const t of [...(perso?[]:[r.nom_rp]),r.nombre_ventes,money(r.ventes_payees),money(r.commission)])el('td',t,tr);
+   const pc=tr.insertCell();
+   if(direction&&!r.paye&&!r.taux_manquants){const b=button(pc,money(r.prime)+' · Modifier');b.onclick=()=>{const v=prompt('Prime RP en dollars',String(r.prime));if(v===null||!v.trim())return;const n=Number(v.replace(',','.'));if(!Number.isFinite(n)||n<0||n>22000){status.textContent='Prime invalide.';return;}run(async()=>{const {error}=await client.rpc('calculer_salaire',{p_employe:r.employe_id,p_semaine:selected,p_prime:n});if(error)throw error;await load();});};}else pc.textContent=money(r.prime);
+   for(const t of [money(r.plafond),money(r.montant_total),r.paye?'Payé'+(r.date_paiement?' · '+new Date(r.date_paiement).toLocaleDateString('fr-FR',{timeZone:'Europe/Paris'}):''):r.taux_manquants?'Commission manquante':r.semaine_cloturee?'À payer':'En cours'])el('td',t,tr);
+   if(direction){const rc=tr.insertCell(),rib=ribs.get(r.employe_id);if(rib){el('span',rib+' ',rc);button(rc,'Copier').onclick=async()=>{try{await navigator.clipboard.writeText(rib);status.textContent='RIB RP copié.';}catch{status.textContent='Copie indisponible : sélectionnez le RIB manuellement.';}};}else rc.textContent='Non renseigné';
+    const ac=tr.insertCell();if(!r.paye&&r.semaine_cloturee&&r.montant_total!=null&&!r.taux_manquants){const b=button(ac,'Confirmer le paiement');b.onclick=()=>{if(!confirm('Confirmer que '+r.nom_rp+' a reçu '+money(r.montant_total)+' en jeu ?'))return;run(async()=>{b.disabled=true;try{const {error}=await client.rpc('confirmer_salaire_automatique',{p_employe:r.employe_id,p_semaine:selected,p_montant_attendu:r.montant_total});if(error)throw error;await load();status.textContent='Paiement enregistré.';}finally{b.disabled=false;}});};}else ac.textContent='—';
+   }
   }
+  if(!data.length)el('p','Aucun salaire pour cette semaine.',panel);
+  status.textContent='Actualisé à '+new Date().toLocaleTimeString('fr-FR',{timeZone:'Europe/Paris'});
  }
- async function settings(){
-  controls.replaceChildren();
-  if(perso){el('p','Les commissions sont calculées sur les factures payées. Les salaires apparaissent ici après calcul par la direction.',controls);return;}
-  const {data,error}=await client.from('parametres_salaires').select('commission_pct,plafond').eq('id',1).single();if(error)throw error;
-  el('h3','Paramètres de rémunération',controls);
-  el('p','Taux actuel : '+data.commission_pct+' % • Plafond hebdomadaire : '+money(data.plafond)+'. Les taux historiques sont conservés.',controls);
-  if(!direction)return;
-  const form=el('form',undefined,controls);
-  const rate=field(form,'Commission (%)','number');rate.min=0;rate.max=100;rate.step='.01';rate.value=data.commission_pct;
-  const save=el('button','Enregistrer le taux',form);save.type='submit';
-  form.onsubmit=e=>{e.preventDefault();const n=Number(rate.value);if(!rate.value||!Number.isFinite(n)||n<0||n>100)return;if(!confirm('Appliquer le taux de '+n+' % aux prochaines factures payées ?'))return;run(async()=>{const {error}=await client.from('parametres_salaires').update({commission_pct:n}).eq('id',1).select('id').single();if(error)throw error;await settings();status.textContent='Taux enregistré.';});};
-  el('h3','Calculer un salaire',controls);
-  const calc=el('form',undefined,controls);
-  const employee=field(calc,'Employé','select');employee.add(new Option('Choisir…',''));
-  for(const p of profiles.filter(p=>['direction','employe'].includes(p.role)))employee.add(new Option(nomAffiche(p)+(p.actif?'':' (inactif)'),p.id));
-  const date=field(calc,'Semaine (lundi)','date');date.value=monday;
-  const prime=field(calc,'Prime ($)','number');prime.min=0;prime.max=14000;prime.step='.01';prime.value=0;
-  const submit=el('button','Calculer / recalculer',calc);submit.type='submit';
-  calc.onsubmit=e=>{e.preventDefault();if(!employee.value||!checkMonday(date.value)||!prime.value||!Number.isFinite(Number(prime.value))||Number(prime.value)<0)return;const who=employee.value,when=date.value,bonus=Number(prime.value);if(!confirm('Calculer ou remplacer le salaire non payé pour cette semaine, avec une prime de '+money(bonus)+' ?'))return;run(async()=>{const {error}=await client.rpc('calculer_salaire',{p_employe:who,p_semaine:when,p_prime:bonus});if(error)throw error;week.value=when;await load();status.textContent='Salaire calculé. Vérifiez le montant avant paiement.';});};
- }
- async function init(){
-  const {data,error}=await client.auth.getSession();if(error)throw error;if(!data.session)throw Error('Session expirée');sessionId=data.session.user.id;
-  if(!perso){const p=await client.from('profils').select('id,nom,nom_rp,role,actif').order('nom');if(p.error)throw p.error;profiles=p.data;}
-  await settings();await load();status.textContent=direction?'Direction — gestion des rémunérations':perso?'Espace personnel':'Staff — consultation uniquement';
- }
- reload.onclick=()=>run(init);await run(init);
+ await run(async()=>{await config();await load();});
+ timer=setInterval(()=>{if(!zone.isConnected||!controls.isConnected){clearInterval(timer);return;}const m=monday();if(m!==lastMonday){if(week.value===lastMonday)week.value=m;lastMonday=m;week.max=m;}if(!busy)run(load);},15000);
 }
-
 
 let serviceUser=null, serviceOpen=null, serviceBusy=false, serviceKnown=false;
 function dureeService(start,end=Date.now()){
